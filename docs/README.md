@@ -114,6 +114,8 @@ sweep at S0*, which **must share one protocol**).
 
 | doc | status |
 |---|---|
+| `docs/plans/tech/l63_mmnet_paper_summary.md` | NOTES 2026-11-19. Reading notes on the MM-Net paper (Tran et al., TNNLS 2026) in its notation: majorant, Proposition 1, HVP bound, bilevel algorithm, mapping to `models/mmnet.py`. |
+| `docs/plans/tech/l63_mmnet_analytic_bound.md` | NOTES 2026-11-17. Derivation of the certified analytic Hessian/step-size bound for MM-Net (`bound_estimator: analytic`). |
 | `docs/plans/tech/multi_refactor_plan.md` | **CURRENT.** Contributor-facing refactor (codebase structure). Phase 0 landed 2026-09-17; Phases 1-4 not started. |
 | `docs/plans/tech/multi_test_suite_redesign.md` | PROPOSAL v1 2026-09-22; Phase A1 implemented. |
 | `docs/plans/tech/qg_batched_generation_datasets.md` | DRAFT v2 2026-09-26 (decisions settled: 5000/500/500, forced spin-up, train-time regeneration, physical Option C coupling plus a labelled feedback-gain sweep). Batched GPU generation of QG windows for Options B and C (per-window parameters, a co-stepped gyrostat for C). A dataset framework: `SeedSequence` streams, a separate test entropy, leakage checks, a Sobol factor design, and a lean storage format. Measured: ~100× from batching (0.026 ms per window-step), coupled 1.2–1.4× one-way, 1000/100/100 in ~5–10 min against ~10 h serial, 41 GB → ~5 GB storage. Nothing implemented. |
