@@ -11,24 +11,42 @@ from data.dataloader import FlowMatchingBatch
 from data.normalization import denormalize, load_norm_stats, normalize
 from eval_da_l63 import DEFAULT_OBS_INTERVAL, climatology, make_dataset, score
 from evaluation.neural_inference import load_model
+from evaluation.ictm_sampler import ictm_sample
 from evaluation.sda_sampler import sda_guided_sample
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 EXP = os.path.join(BASE, "experiments")
 OUT_DIR = os.path.join(EXP, "l63_da_table2")
-def checkpoints(prefix):
+def checkpoints(prefix, ckpt_root=None, ckpt_suffix=""):
     def paths(m):
-        d = os.path.join(EXP, f"{prefix}_{m}" + ("" if m == "mmnet" else "_monaiM"))
+        d = os.path.join(EXP, f"{prefix}_{m}" + ("" if m.startswith(("mmnet", "fdvnet")) else "_monaiM"))
         return os.path.join(d, "checkpoints", "stage1_best.ckpt"), os.path.join(d, "resolved_config.yaml")
-    return {m: paths(m) for m in ("directunet", "vanillacfm", "sda2", "mmnet")}
+    if ckpt_root is not None:
+        def paths(m):
+            d = os.path.join(ckpt_root, f"L63_{'mmnet' if m == 'mmnet_unet' else m}{ckpt_suffix}")
+            return os.path.join(d, "checkpoints", "stage1_best.ckpt"), os.path.join(d, "resolved_config.yaml")
+    return {m: paths(m) for m in ("directunet", "vanillacfm", "sda2", "mmnet", "mmnet_unet", "mmnet_lstm_nobound", "mmnet_unet_nobound", "mmnet_unet_backtrack", "mmnet_phys", "fdvnetv0_phys", "fdvnet", "fdvnetv0")}
 
 
 NORM_STATS = os.path.join(EXP, "l63_norm_stats.pt")
-METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "MM-Net")
+METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "MM-Net", "MM-Net-UNet", "4DVarNet", "4DVarNet-V0", "ICTM",
+           "MM-Net-LSTM-nobound", "MM-Net-UNet-nobound", "MM-Net-UNet-backtrack", "MM-Net-Phys", "4DVarNet-V0-Phys")
 DEFAULT_METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2")
 NEEDS = {"D-Unet": ("directunet",), "CFM": ("vanillacfm",), "SDA2": ("sda2",),
-         "D-Unet+SDA2": ("directunet", "sda2"), "MM-Net": ("mmnet",)}
+         "D-Unet+SDA2": ("directunet", "sda2"), "MM-Net": ("mmnet",), "MM-Net-UNet": ("mmnet_unet",),
+         "4DVarNet": ("fdvnet",), "4DVarNet-V0": ("fdvnetv0",), "ICTM": ("sda2",),
+         "MM-Net-LSTM-nobound": ("mmnet_lstm_nobound",), "MM-Net-UNet-nobound": ("mmnet_unet_nobound",),
+         "MM-Net-UNet-backtrack": ("mmnet_unet_backtrack",), "MM-Net-Phys": ("mmnet_phys",), "4DVarNet-V0-Phys": ("fdvnetv0_phys",)}
+SINGLE_PASS = {"MM-Net": "mmnet", "MM-Net-UNet": "mmnet_unet", "4DVarNet": "fdvnet", "4DVarNet-V0": "fdvnetv0",
+               "MM-Net-LSTM-nobound": "mmnet_lstm_nobound", "MM-Net-UNet-nobound": "mmnet_unet_nobound",
+               "MM-Net-UNet-backtrack": "mmnet_unet_backtrack", "MM-Net-Phys": "mmnet_phys", "4DVarNet-V0-Phys": "fdvnetv0_phys"}
 GW_GRID = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 40.0]
+ICTM_LAM_GRID = [1e5, 1e6, 1e7]
+ICTM_LR_GRID = [1e-2, 3e-2, 1e-1]
+ICTM_USE_TRACE = False
+ICTM_VAL_MEMBERS = 4
+ICTM_TEST_MEMBERS = 8
+ICTM_STEPS = 100
 HYBRID_TAU0_GRID = [0.1, 0.3, 0.5]
 HYBRID_GW_GRID = [0.25, 0.5, 1.0, 2.0, 5.0, 10.0]
 R_VAR = 0.5
@@ -46,12 +64,16 @@ def make_batch(windows, device, stats):
     return FlowMatchingBatch(s, o, mask, forcing, params=params, true_params=params)
 
 
-def sample(method, models, batch, n_members, gw=None, tau0=None):
+def sample(method, models, batch, n_members, gw=None, tau0=None, lam=None, lr=None):
+    if method == "ICTM":
+        x, _ = ictm_sample(models["sda2"], batch, lam=lam, lr=lr, n_steps=ICTM_STEPS, n_members=n_members,
+                          use_trace=ICTM_USE_TRACE)
+        return x.unsqueeze(-1) if x.dim() == 3 else x
     with torch.no_grad():
         if method == "D-Unet":
             return models["directunet"](batch).unsqueeze(-1)
-        if method == "MM-Net":
-            return models["mmnet"](batch).unsqueeze(-1)
+        if method in SINGLE_PASS:
+            return models[SINGLE_PASS[method]](batch).unsqueeze(-1)
         if method == "CFM":
             return torch.stack([models["vanillacfm"].sample(batch, N_outer=N_OUTER) for _ in range(n_members)], -1)
         mean_est = models["directunet"](batch) if method == "D-Unet+SDA2" else None
@@ -61,13 +83,13 @@ def sample(method, models, batch, n_members, gw=None, tau0=None):
     return x.unsqueeze(-1) if x.dim() == 3 else x
 
 
-def run(method, models, ds, device, stats, n_members, batch_size, gw=None, tau0=None, seed=0):
+def run(method, models, ds, device, stats, n_members, batch_size, gw=None, tau0=None, lam=None, lr=None, seed=0):
     torch.manual_seed(seed)
     members, truths = [], []
     for i in range(0, len(ds), batch_size):
         windows = [ds[j] for j in range(i, min(i + batch_size, len(ds)))]
         batch = make_batch(windows, device, stats)
-        out = denormalize(sample(method, models, batch, n_members, gw, tau0).movedim(-1, 1).cpu(), stats)
+        out = denormalize(sample(method, models, batch, n_members, gw, tau0, lam, lr).movedim(-1, 1).cpu(), stats)
         members.append(out.numpy())
         truths.append(torch.stack([w["true_state"] for w in windows]).numpy())
     members = np.concatenate(members).astype(np.float64)
@@ -92,13 +114,18 @@ def main():
     p.add_argument("--n-members", type=int, default=30)
     p.add_argument("--batch-size", type=int, default=50)
     p.add_argument("--exp-prefix", default=None, help="experiment prefix (default L63B, or L63B20 for obs interval 20)")
+    p.add_argument("--ckpt-root", default=None,
+                   help="evaluate the l63_models/ default-config runs trained under this folder (L63_<model><suffix>/); "
+                        "'mmnet_unet' maps to L63_mmnet")
+    p.add_argument("--ckpt-suffix", default="_seed42")
     p.add_argument("--out", default=OUT_DIR)
     a = p.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     stats = load_norm_stats(NORM_STATS)
     needed = {k for m in a.methods for k in NEEDS[m]}
-    ckpts = checkpoints(a.exp_prefix or ("L63B" if a.obs_interval == 10 else f"L63B{a.obs_interval}"))
+    ckpts = checkpoints(a.exp_prefix or ("L63B" if a.obs_interval == 10 else f"L63B{a.obs_interval}"),
+                        a.ckpt_root, a.ckpt_suffix)
     models = {k: load_model(c, cfg, device=device)[0] for k, (c, cfg) in ckpts.items() if k in needed}
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, f"table2_l63_neural_obs{a.obs_interval}.json")
@@ -108,11 +135,11 @@ def main():
     test = {c: make_dataset(c, 123 if c == "s0" else 131, a.num_test, a.obs_interval) for c in a.cases}
     clim = {c: climatology(np.stack([w["true_state"].numpy() for w in test[c].windows])) for c in a.cases}
 
-    def tune(method, case, grid_keys, grids):
+    def tune(method, case, grid_keys, grids, n_members=None):
         trace = {}
         for combo in itertools.product(*grids):
             kw = dict(zip(grid_keys, combo))
-            r = val_rmse(run(method, models, val[case], device, stats, a.n_members, a.batch_size, **kw))
+            r = val_rmse(run(method, models, val[case], device, stats, n_members or a.n_members, a.batch_size, **kw))
             trace[combo] = r
             print(f"    tune {method}/{case} {kw}: val ensemble-mean RMSE {r:.4f}", flush=True)
         best = min(trace, key=trace.get)
@@ -125,8 +152,10 @@ def main():
                 hp, trace = tune(method, c, ["gw"], [GW_GRID])
             elif method == "D-Unet+SDA2":
                 hp, trace = tune(method, c, ["tau0", "gw"], [HYBRID_TAU0_GRID, HYBRID_GW_GRID])
+            elif method == "ICTM":
+                hp, trace = tune(method, c, ["lam", "lr"], [ICTM_LAM_GRID, ICTM_LR_GRID], ICTM_VAL_MEMBERS)
             t0 = time.time()
-            n = 1 if method in ("D-Unet", "MM-Net") else a.n_members
+            n = ICTM_TEST_MEMBERS if method == "ICTM" else 1 if method == "D-Unet" or method in SINGLE_PASS else a.n_members
             res = run(method, models, test[c], device, stats, n, a.batch_size, **hp)
             row = score(res, *clim[c])
             row.update(hyperparameters=hp, tuning=trace, obs_interval=a.obs_interval, seconds=time.time() - t0)
