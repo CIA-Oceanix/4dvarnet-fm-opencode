@@ -175,7 +175,20 @@ def model_factory(cfg: DictConfig, device: torch.device):
     elif model_type == "mmnet":
         from models.mmnet import MMNet
         mm = cfg.model.mmnet
+        norm_mean = norm_std = None
+        if mm.get("prior", "conv") == "l63" and cfg.get("data", {}).get("normalize", False):
+            from data.normalization import ensure_l63_norm_stats, load_norm_stats
+            stats = load_norm_stats(ensure_l63_norm_stats(
+                cfg.data, cfg.data.get("norm_stats_path", os.path.join(EXP_DIR, "l63_norm_stats.pt"))))
+            norm_mean, norm_std = stats["mean"], stats["std"]
         model = MMNet(
+            prior=mm.get("prior", "conv"),
+            dt=mm.get("dt", 0.01),
+            phys_params=tuple(mm.get("phys_params", (10.0, 28.0, 8 / 3))),
+            phys_substeps=mm.get("phys_substeps", 1),
+            learn_phys_params=mm.get("learn_phys_params", False),
+            norm_mean=norm_mean,
+            norm_std=norm_std,
             state_dim=cfg.model.state_dim,
             hidden_channels=mm.get("hidden_channels", 32),
             n_iter=mm.get("n_iter", 10),
@@ -183,6 +196,73 @@ def model_factory(cfg: DictConfig, device: torch.device):
             prior_weight=mm.get("prior_weight", 1.0),
             init_std=mm.get("init_std", 1e-3),
             dilations=tuple(mm.get("dilations", (1, 2, 4))),
+            curvature=mm.get("curvature", "fixed"),
+            loss_type=mm.get("loss_type", "mse"),
+            lstm_hidden=mm.get("lstm_hidden", 32),
+            unet_channels=tuple(mm.get("unet_channels", (16, 32, 64))),
+            power_iters=mm.get("power_iters", 5),
+            kappa=mm.get("kappa", 1.1),
+            p_min=mm.get("p_min", 1e-2),
+            p_max=mm.get("p_max", 1.0),
+            p_cap=mm.get("p_cap", 10.0),
+            p_init=mm.get("p_init", 1.0),
+            bound_estimator=mm.get("bound_estimator", "rayleigh"),
+            warm_start=mm.get("warm_start", False),
+            bound_grad=mm.get("bound_grad", False),
+            grad_weight=mm.get("grad_weight", 0.0),
+            cost_scale=mm.get("cost_scale", 0.5),
+            backtrack=mm.get("backtrack", False),
+            backtrack_beta=mm.get("backtrack_beta", 0.5),
+            armijo=mm.get("armijo", 1e-4),
+            max_backtracks=mm.get("max_backtracks", 8),
+        )
+    elif model_type == "fdvnetv0":
+        from models.fdvnet_v0 import FourDVarNetV0
+        fv = cfg.model.fdvnetv0
+        v0_mean = v0_std = None
+        if fv.get("prior", "none") == "l63" and cfg.get("data", {}).get("normalize", False):
+            from data.normalization import ensure_l63_norm_stats, load_norm_stats
+            v0_stats = load_norm_stats(ensure_l63_norm_stats(
+                cfg.data, cfg.data.get("norm_stats_path", os.path.join(EXP_DIR, "l63_norm_stats.pt"))))
+            v0_mean, v0_std = v0_stats["mean"], v0_stats["std"]
+        model = FourDVarNetV0(
+            prior=fv.get("prior", "none"),
+            prior_weight=fv.get("prior_weight", 1.0),
+            dt=fv.get("dt", 0.01),
+            phys_params=tuple(fv.get("phys_params", (10.0, 28.0, 8 / 3))),
+            phys_substeps=fv.get("phys_substeps", 1),
+            learn_phys_params=fv.get("learn_phys_params", False),
+            norm_mean=v0_mean,
+            norm_std=v0_std,
+            state_dim=cfg.model.state_dim,
+            hidden_channels=tuple(fv.get("hidden_channels", (32, 64, 128))),
+            n_iter=fv.get("n_iter", 10),
+            step=fv.get("step", 1.0),
+            num_res_blocks=fv.get("num_res_blocks", 1),
+            norm_num_groups=fv.get("norm_num_groups", 8),
+            dropout=fv.get("dropout", 0.0),
+            use_mask=fv.get("use_mask", False),
+            share_weights=fv.get("share_weights", True),
+            init=fv.get("init", "zeros"),
+        )
+    elif model_type == "fdvnet":
+        from models.fdvnet import FourDVarNet
+        fv = cfg.model.fdvnet
+        model = FourDVarNet(
+            state_dim=cfg.model.state_dim,
+            n_iter=fv.get("n_iter", 10),
+            alpha=fv.get("alpha", 1.0),
+            lambda_obs=fv.get("lambda_obs", 1.0),
+            lambda_prior=fv.get("lambda_prior", 1.0),
+            phi_channels=fv.get("phi_channels", 32),
+            phi_kernel=fv.get("phi_kernel", 5),
+            phi_layers=fv.get("phi_layers", 2),
+            two_scale=fv.get("two_scale", True),
+            solver_channels=fv.get("solver_channels", 32),
+            solver_layers=fv.get("solver_layers", 3),
+            share_weights=fv.get("share_weights", True),
+            init=fv.get("init", "zeros"),
+            loss_type=fv.get("loss_type", "supervised"),
         )
     elif model_type == "monai_direct_unet_2d":
         from models.monai_unet_l96_2d import MonaiDirectUNet2D
@@ -560,7 +640,7 @@ def evaluate_model(model, dataset, device, model_type="tweedie", return_params=F
                                  norm_stats=norm_stats)
         if model_type == "tweedie":
             pred = model(batch.obs).detach().cpu().numpy()[0]
-        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet"):
+        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet", "fdvnetv0", "fdvnet"):
             pred = model(batch).detach().cpu().numpy()[0]
         elif model_type in ("vanilla_cfm", "monai_vanilla_cfm"):
             pred = model.sample(batch).detach().cpu().numpy()[0]
@@ -640,7 +720,7 @@ def save_trajectories(model, dataset, device, model_type, save_path,
                                  norm_stats=norm_stats)
         if model_type == "tweedie":
             pred = model(batch.obs).detach().cpu().numpy()[0]
-        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet"):
+        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet", "fdvnetv0", "fdvnet"):
             pred = model(batch).detach().cpu().numpy()[0]
         elif model_type in ("vanilla_cfm", "monai_vanilla_cfm"):
             pred = model.sample(batch).detach().cpu().numpy()[0]
@@ -913,8 +993,9 @@ def main(cfg: DictConfig):
         )
     else:
         if dc.get("normalize", False):
-            from data.normalization import load_norm_stats
-            norm_stats_path = dc.get("norm_stats_path", os.path.join(EXP_DIR, "l63_norm_stats.pt"))
+            from data.normalization import ensure_l63_norm_stats, load_norm_stats
+            norm_stats_path = ensure_l63_norm_stats(
+                dc, dc.get("norm_stats_path", os.path.join(EXP_DIR, "l63_norm_stats.pt")))
             eval_norm_stats = load_norm_stats(norm_stats_path)
             logger.info(f"data.normalize=True: loaded per-channel stats from {norm_stats_path}")
         loaders = make_experiment_dataloaders(
