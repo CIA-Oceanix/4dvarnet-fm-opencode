@@ -1,0 +1,8 @@
+# @package _global_
+# m_f4 with the certified analytic Hessian bound (Lipschitz constants of the conv prior) instead of the HVP estimate
+defaults:
+  - /experiment/L63B_mmnet
+  - _self_
+model:
+  mmnet:
+    bound_estimator: analytic

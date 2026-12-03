@@ -1,0 +1,16 @@
+# @package _global_
+# MM-Net with the physical L63 prior and a UNet curvature (no HVP bound, no clamp on p: p = exp(.) > 0, fixed step), at
+# obs_interval 50 (6 obs times per 300-step window). The earlier LSTM + analytic-bound version never learned (p was always
+# at the bound, zero gradient to the LSTM); it is kept in experiments/L63B50_mmnet_phys_lstm_killed.
+defaults:
+  - /experiment/L63B_mmnet_phys
+  - _self_
+model:
+  mmnet:
+    curvature: unet_free
+    unet_channels: [16, 32, 64]
+    step: 1.0
+    p_init: 0.5
+    backtrack: false
+data:
+  obs_interval: 50

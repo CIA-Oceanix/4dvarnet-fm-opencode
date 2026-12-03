@@ -1,0 +1,11 @@
+# @package _global_
+# MM-Net v1a: p = upper bound from power iteration, no curvature net
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: bound
+    step: 1.0
+training:
+  stage1: {epochs: 400}

@@ -1,0 +1,18 @@
+# @package _global_
+# MM-Net, UNet curvature with no bound or clamp on p (p = exp(.) > 0) and Armijo backtracking on gamma (start 1.8, halved
+# until descent is certified, step skipped otherwise), at obs_interval 50 (6 obs times per 300-step window).
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: unet_free
+    unet_channels: [16, 32, 64]
+    step: 1.8
+    p_init: 0.3
+    backtrack: true
+    backtrack_beta: 0.5
+    armijo: 1.0e-4
+    max_backtracks: 8
+data:
+  obs_interval: 50

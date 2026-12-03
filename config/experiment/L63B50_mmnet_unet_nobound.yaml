@@ -1,0 +1,16 @@
+# @package _global_
+# MM-Net, UNet curvature with no HVP bound and no clamp on p (p = exp(.) > 0, fixed step, no backtracking),
+# at obs_interval 50 (6 obs times per window). The earlier clamped version (p in [p_min, p_max]) is kept in
+# experiments/L63B50_mmnet_unet_nobound_clamped_old.
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: unet_free
+    unet_channels: [16, 32, 64]
+    step: 1.0
+    p_init: 0.5
+    backtrack: false
+data:
+  obs_interval: 50

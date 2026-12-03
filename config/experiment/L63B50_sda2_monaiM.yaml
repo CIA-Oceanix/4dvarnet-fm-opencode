@@ -1,0 +1,7 @@
+# @package _global_
+# L63B_sda2_monaiM at obs_interval 50 (6 obs times per 300-step window): same recipe, sparser observations (obs-count sweep).
+defaults:
+  - /experiment/L63B_sda2_monaiM
+  - _self_
+data:
+  obs_interval: 50

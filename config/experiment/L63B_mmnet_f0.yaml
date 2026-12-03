@@ -1,0 +1,11 @@
+# @package _global_
+# 100-epoch v1a baseline: Rayleigh |v'Hv| bound, detached, gamma 1
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: bound
+    step: 1.0
+training:
+  stage1: {epochs: 100}

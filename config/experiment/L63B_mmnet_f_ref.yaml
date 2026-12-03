@@ -1,0 +1,10 @@
+# @package _global_
+# 100-epoch reference: v0 constant step 1.0
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    step: 1.0
+training:
+  stage1: {epochs: 100}

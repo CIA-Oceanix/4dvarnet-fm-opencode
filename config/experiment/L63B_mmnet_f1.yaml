@@ -1,0 +1,14 @@
+# @package _global_
+# f0 + hvnorm estimator with warm-started power iteration (K=3)
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: bound
+    step: 1.0
+    bound_estimator: hvnorm
+    warm_start: true
+    power_iters: 3
+training:
+  stage1: {epochs: 100}

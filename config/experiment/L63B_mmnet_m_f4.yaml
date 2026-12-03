@@ -1,0 +1,5 @@
+# @package _global_
+# 1200-epoch MM-Net v1 with all fixes (LSTM p, HVP bound, bound grad, gamma 1.8); identical to the L63B_mmnet default
+defaults:
+  - /experiment/L63B_mmnet
+  - _self_

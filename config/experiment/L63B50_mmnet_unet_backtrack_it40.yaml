@@ -1,0 +1,10 @@
+# @package _global_
+# Short test: L63B50_mmnet_unet_backtrack with 40 solver iterations and 30 epochs (does more unrolling let the backtracking model learn?).
+defaults:
+  - /experiment/L63B50_mmnet_unet_backtrack
+  - _self_
+model:
+  mmnet:
+    n_iter: 40
+training:
+  stage1: {epochs: 30}

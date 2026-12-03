@@ -1,0 +1,43 @@
+# @package _global_
+# MM-Net with the physical L63 model as prior (replaces the learned ConvPrior): Phi(x)_t = RK4_dt(x_{t-1}) with nominal
+# sigma/rho/beta, applied in physical units (z-score stats from experiments/l63_norm_stats.pt).
+# bound_estimator=analytic (local Jacobian norm of the RK4 map): the HVP power iteration under-estimates the stiff chain Hessian and diverges. Otherwise = L63B_mmnet (LSTM curvature, gamma = 1.8).
+# (S0/S1, obs every 10 steps, cosine LR, 1200 epochs, per-channel z-score normalisation).
+defaults:
+  - /lorenz63_default
+  - _self_
+model:
+  model_type: mmnet
+  mmnet:
+    prior: l63
+    dt: 0.01
+    phys_params: [10.0, 28.0, 2.6666667]
+    phys_substeps: 1
+    learn_phys_params: false
+    hidden_channels: 32
+    n_iter: 10
+    curvature: lstm_bound
+    step: 1.8
+    p_init: 0.3
+    bound_estimator: analytic
+    warm_start: true
+    power_iters: 3
+    bound_grad: true
+    prior_weight: 1.0
+    init_std: 0.001
+    dilations: [1, 2, 4]
+training:
+  stage1: {epochs: 1200, lr: 0.001, gradient_clip_val: 10.0, use_cosine_scheduler: true}
+  stage2: {epochs: 0}
+  batch_size: 16
+  seed: null
+  loss: {use_gradient: false}
+data:
+  data_setup: s0_s1
+  obs_interval: 10
+  bias_max: 0.2
+  normalize: true
+  num_train_windows: 1000
+  num_val_windows: 100
+  num_test_windows: 200
+  test_param_noise: 0.2

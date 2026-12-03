@@ -1,0 +1,13 @@
+# @package _global_
+# m_f4 equivalent under the no-1/2 cost: lambda=1, p_init/p_max/p_min/p_cap halved
+defaults:
+  - /experiment/L63B_mmnet_m_f4
+  - _self_
+model:
+  mmnet:
+    cost_scale: 1.0
+    prior_weight: 1.0
+    p_init: 0.15
+    p_max: 0.5
+    p_min: 0.005
+    p_cap: 5.0

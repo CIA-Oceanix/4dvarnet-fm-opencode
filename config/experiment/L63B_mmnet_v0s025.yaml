@@ -1,0 +1,10 @@
+# @package _global_
+# MM-Net v0 with fixed step 0.25 (step sweep)
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    step: 0.25
+training:
+  stage1: {epochs: 400}

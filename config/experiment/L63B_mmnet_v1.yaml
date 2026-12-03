@@ -1,0 +1,12 @@
+# @package _global_
+# MM-Net v1: LSTM curvature projected onto [p_min, power-iteration bound]
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: lstm_bound
+    step: 1.0
+    p_init: 0.3
+training:
+  stage1: {epochs: 400}

@@ -1,0 +1,15 @@
+# @package _global_
+# f1 + gradient flows through the bound (Phi learns to keep curvature low)
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: bound
+    step: 1.0
+    bound_estimator: hvnorm
+    warm_start: true
+    power_iters: 3
+    bound_grad: true
+training:
+  stage1: {epochs: 100}

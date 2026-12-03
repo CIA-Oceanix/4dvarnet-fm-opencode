@@ -1,0 +1,9 @@
+# @package _global_
+# no LSTM: p = certified analytic bound (the paper's UpperBoundGradMod ablation)
+defaults:
+  - /experiment/L63B_mmnet
+  - _self_
+model:
+  mmnet:
+    curvature: bound
+    bound_estimator: analytic

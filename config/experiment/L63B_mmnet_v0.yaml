@@ -1,0 +1,10 @@
+# @package _global_
+# MM-Net v0 (fixed step 0.5), 400-epoch ladder run
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    step: 0.5
+training:
+  stage1: {epochs: 400}

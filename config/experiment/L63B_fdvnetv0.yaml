@@ -1,0 +1,30 @@
+# @package _global_
+# 4DVarNetV0 (L63): x <- x - step * UNet(x, y), 10 shared-weight iterations from x = 0. Same protocol as L63B_mmnet
+# (S0/S1, obs every 10 steps, cosine LR, 1200 epochs, per-channel z-score normalisation); loss = MSE(x_K, truth).
+defaults:
+  - /lorenz63_default
+  - _self_
+model:
+  model_type: fdvnetv0
+  fdvnetv0:
+    hidden_channels: [32, 64, 128]
+    n_iter: 10
+    step: 1.0
+    use_mask: false
+    share_weights: true
+    init: zeros
+training:
+  stage1: {epochs: 1200, lr: 0.001, gradient_clip_val: 10.0, use_cosine_scheduler: true}
+  stage2: {epochs: 0}
+  batch_size: 16
+  seed: null
+  loss: {use_gradient: false}
+data:
+  data_setup: s0_s1
+  obs_interval: 10
+  bias_max: 0.2
+  normalize: true
+  num_train_windows: 1000
+  num_val_windows: 100
+  num_test_windows: 200
+  test_param_noise: 0.2

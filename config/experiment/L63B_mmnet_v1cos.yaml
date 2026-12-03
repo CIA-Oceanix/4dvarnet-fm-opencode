@@ -1,0 +1,13 @@
+# @package _global_
+# MM-Net v1 with cosine-similarity losses (ablation)
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: lstm_bound
+    step: 1.0
+    p_init: 0.3
+    loss_type: cosine
+training:
+  stage1: {epochs: 400}

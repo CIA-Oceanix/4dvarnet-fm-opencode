@@ -1,0 +1,13 @@
+# @package _global_
+# 1200-epoch matched-budget MM-Net, fixed HVP bound only (hvnorm, warm start, bound grad, gamma 1.8)
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: bound
+    step: 1.8
+    bound_estimator: hvnorm
+    warm_start: true
+    power_iters: 3
+    bound_grad: true

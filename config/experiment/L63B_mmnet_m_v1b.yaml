@@ -1,0 +1,11 @@
+# @package _global_
+# 1200-epoch matched-budget MM-Net v1b (LSTM p, constant bound)
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: lstm_const
+    step: 1.0
+    p_init: 0.5
+    p_max: 1.0

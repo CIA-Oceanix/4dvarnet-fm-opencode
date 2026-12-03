@@ -1,0 +1,7 @@
+# @package _global_
+# L63B_mmnet_unet at obs_interval 50 (6 obs times per 300-step window): obs-count sweep.
+defaults:
+  - /experiment/L63B_mmnet_unet
+  - _self_
+data:
+  obs_interval: 50

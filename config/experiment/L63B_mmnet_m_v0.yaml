@@ -1,0 +1,8 @@
+# @package _global_
+# 1200-epoch matched-budget MM-Net v0, constant step 1.0
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    step: 1.0

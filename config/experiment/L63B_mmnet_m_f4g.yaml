@@ -1,0 +1,15 @@
+# @package _global_
+# m_f4 + gradient-matching loss weight 0.1, as in the D-Unet/CFM baselines
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: lstm_bound
+    step: 1.8
+    p_init: 0.3
+    bound_estimator: hvnorm
+    warm_start: true
+    power_iters: 3
+    bound_grad: true
+    grad_weight: 0.1

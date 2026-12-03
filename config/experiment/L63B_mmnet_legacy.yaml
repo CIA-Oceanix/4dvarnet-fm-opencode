@@ -1,0 +1,30 @@
+# @package _global_
+# MM-Net legacy base (v0 defaults: fixed curvature, step 0.5). Kept so the v0 / v1 / fix-ladder configs reproduce.
+# Superseded as default by L63B_mmnet.yaml (m_f4 settings).
+defaults:
+  - /lorenz63_default
+  - _self_
+model:
+  model_type: mmnet
+  mmnet:
+    hidden_channels: 32
+    n_iter: 10
+    step: 0.5
+    prior_weight: 1.0
+    init_std: 0.001
+    dilations: [1, 2, 4]
+training:
+  stage1: {epochs: 1200, lr: 0.001, gradient_clip_val: 10.0, use_cosine_scheduler: true}
+  stage2: {epochs: 0}
+  batch_size: 16
+  seed: null
+  loss: {use_gradient: false}
+data:
+  data_setup: s0_s1
+  obs_interval: 10
+  bias_max: 0.2
+  normalize: true
+  num_train_windows: 1000
+  num_val_windows: 100
+  num_test_windows: 200
+  test_param_noise: 0.2

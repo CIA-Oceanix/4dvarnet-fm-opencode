@@ -1,0 +1,13 @@
+# @package _global_
+# MM-Net v1b: LSTM curvature, constant upper bound p_max=1 (no HVP); starts equal to v0
+defaults:
+  - /experiment/L63B_mmnet_legacy
+  - _self_
+model:
+  mmnet:
+    curvature: lstm_const
+    step: 1.0
+    p_init: 0.5
+    p_max: 1.0
+training:
+  stage1: {epochs: 400}

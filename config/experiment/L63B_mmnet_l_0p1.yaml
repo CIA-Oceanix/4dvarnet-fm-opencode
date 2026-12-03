@@ -1,0 +1,9 @@
+# @package _global_
+# lambda grid (no 1/2 factors in the lower-level cost), 1200 epochs
+defaults:
+  - /experiment/L63B_mmnet_m_f4
+  - _self_
+model:
+  mmnet:
+    cost_scale: 1.0
+    prior_weight: 0.1
