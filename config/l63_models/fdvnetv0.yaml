@@ -1,0 +1,17 @@
+# @package _global_
+# 4DVarNet-V0 (no physical model; physical-prior variant: fdvnetv0_phys.yaml): x <- x - step * UNet(x, y), 10 shared-weight iterations from x = 0, loss MSE(x_K, truth).
+# Best variant at 6 obs/window: plain (no physical prior) test RMSE S0 1.252 / S1 1.259 (L63B50_fdvnetv0); the physical-prior
+# variant (L63B50_fdvnetv0_phys, 1.255 / 1.258) is no better.
+defaults:
+  - /l63_models/base
+  - _self_
+experiment_id: L63_fdvnetv0
+model:
+  model_type: fdvnetv0
+  fdvnetv0:
+    hidden_channels: [32, 64, 128]
+    n_iter: 10
+    step: 1.0
+    use_mask: false
+    share_weights: true
+    init: zeros

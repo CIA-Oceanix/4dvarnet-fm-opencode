@@ -1,0 +1,19 @@
+# @package _global_
+# VanillaCFM-M (MONAI backbone, multi-tau conditional flow matching). 6 obs/window: test RMSE S0 1.299 / S1 1.353 (L63B50_vanillacfm_monaiM).
+defaults:
+  - /l63_models/base
+  - _self_
+experiment_id: L63_vanillacfm
+model:
+  model_type: monai_vanilla_cfm
+  monai_vanilla_cfm:
+    hidden_channels: [64, 128, 256]
+    N_outer: 10
+    sigma_prior: 0.5
+    dropout: 0.1
+    train_tau_0_only: false
+    cond_extra_dim: 0
+    num_res_blocks: 2
+    norm_num_groups: 32
+training:
+  loss: {use_gradient: true, gradient_weight: 0.1}
