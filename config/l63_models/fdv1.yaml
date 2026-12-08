@@ -1,0 +1,21 @@
+# @package _global_
+# FDV1 (L96 unrolled solver, update_input=obs+state) on L63: 10 iterations, MONAI UNet update on concat(x, y), loss MSE.
+# Same recipe as L96B_fdv1_monaiM scaled to the L63 UNet size of the other default models.
+defaults:
+  - /l63_models/base
+  - _self_
+experiment_id: L63_fdv1
+model:
+  model_type: fourdvarnet
+  fdv:
+    hidden_channels: [32, 64, 128]
+    time_emb_dim: 64
+    N_outer: 10
+    dropout: 0.1
+    update_input: obs+state
+    clip_range: 50.0
+    init_state_var: 0.1
+    aux_var_cost_weight: 0.0
+    unet_backbone: monai
+    monai_norm_num_groups: 32
+    monai_num_res_blocks: 2

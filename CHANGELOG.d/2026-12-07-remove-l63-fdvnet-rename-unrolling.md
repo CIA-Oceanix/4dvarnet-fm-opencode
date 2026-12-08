@@ -1,0 +1,6 @@
+## 2026-12-07: Remove the L63 paper-style 4DVarNet; rename 4DVarNet-V0 to Unrolling
+
+**Summary:** Deleted the L63-only `FourDVarNet` (`model_type: fdvnet`, GENN/TwoScalePhi/CNNSolver) with its configs, test and eval/notebook entries. Renamed 4DVarNet-V0 (`FourDVarNetV0`, `fdvnetv0`) to Unrolling (`UnrollingNet`, `unrolling`) in code, configs, scripts, notebook and result files. The L96/QG `FourDVarNetSolver` (`models/fourdvarnet.py`) is untouched.
+**Files modified:** `models/unrolling.py` (was `fdvnet_v0.py`), `tests/test_unrolling.py`, `train.py`, `training/lightning_module.py`, `eval_neural_l63.py`, `eval_l63_obs_sweep.py`, `l63_notebook_data.py`, `scripts/l63_obs_sweep_*`, `config/l63_models/unrolling*.yaml`, `config/experiment/L63B*_unrolling*.yaml`; removed `models/fdvnet.py`, `tests/test_fdvnet.py`, `config/l63_models/fdvnet.yaml`, `config/experiment/L63B*_fdvnet.yaml`.
+**Rationale:** Unrolling is a UNet update on state and observations, unrelated to 4DVarNet's variational-cost solver; the paper-style L63 4DVarNet is dropped from the comparison. Existing `experiments/` folders for it are kept as artefacts.
+**Verification:** `pytest tests/test_unrolling.py tests/test_mmnet.py tests/test_l63_shift_augmentation.py tests/test_monai_unet_adapter.py`; Unrolling shift300 checkpoints reload and score identically after the rename.

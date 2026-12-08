@@ -17,29 +17,42 @@ from evaluation.sda_sampler import sda_guided_sample
 BASE = os.path.dirname(os.path.abspath(__file__))
 EXP = os.path.join(BASE, "experiments")
 OUT_DIR = os.path.join(EXP, "l63_da_table2")
-def checkpoints(prefix, ckpt_root=None, ckpt_suffix=""):
+def checkpoints(prefix, ckpt_root=None, ckpt_suffix="", variant=None):
     def paths(m):
-        d = os.path.join(EXP, f"{prefix}_{m}" + ("" if m.startswith(("mmnet", "fdvnet")) else "_monaiM"))
+        d = os.path.join(EXP, f"{prefix}_{m}" + ("" if m.startswith(("mmnet", "unrolling")) else "_monaiM"))
         return os.path.join(d, "checkpoints", "stage1_best.ckpt"), os.path.join(d, "resolved_config.yaml")
     if ckpt_root is not None:
         def paths(m):
             d = os.path.join(ckpt_root, f"L63_{'mmnet' if m == 'mmnet_unet' else m}{ckpt_suffix}")
             return os.path.join(d, "checkpoints", "stage1_best.ckpt"), os.path.join(d, "resolved_config.yaml")
-    return {m: paths(m) for m in ("directunet", "vanillacfm", "sda2", "mmnet", "mmnet_unet", "mmnet_lstm_nobound", "mmnet_unet_nobound", "mmnet_unet_backtrack", "mmnet_phys", "fdvnetv0_phys", "fdvnet", "fdvnetv0")}
+    variants = {m: (os.path.join(EXP, f"L63B50_{m}_seed42", "checkpoints", "stage1_best.ckpt"),
+                    os.path.join(EXP, f"L63B50_{m}_seed42", "resolved_config.yaml"))
+                for m in ("directunet_interp", "directunet_interp_small", "directunet_shift300")}
+    if variant is not None:
+        def paths(m):
+            d = os.path.join(EXP, f"L63B50_{m}_{variant}_seed42")
+            return os.path.join(d, "checkpoints", "stage1_best.ckpt"), os.path.join(d, "resolved_config.yaml")
+    return {**variants, **{m: paths(m) for m in ("directunet", "vanillacfm", "sda2", "mmnet", "mmnet_unet", "mmnet_lstm_nobound", "mmnet_unet_nobound", "mmnet_unet_backtrack", "mmnet_phys", "unrolling_phys", "unrolling", "fdv1", "fdv2")}}
 
 
 NORM_STATS = os.path.join(EXP, "l63_norm_stats.pt")
-METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "MM-Net", "MM-Net-UNet", "4DVarNet", "4DVarNet-V0", "ICTM",
-           "MM-Net-LSTM-nobound", "MM-Net-UNet-nobound", "MM-Net-UNet-backtrack", "MM-Net-Phys", "4DVarNet-V0-Phys")
+METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "MM-Net", "MM-Net-UNet", "Unrolling", "ICTM",
+           "MM-Net-LSTM-nobound", "MM-Net-UNet-nobound", "MM-Net-UNet-backtrack", "MM-Net-Phys", "Unrolling-Phys", "D-Unet-Interp", "D-Unet-Interp-Small", "D-Unet-Shift300", "FDV1", "FDV2")
 DEFAULT_METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2")
 NEEDS = {"D-Unet": ("directunet",), "CFM": ("vanillacfm",), "SDA2": ("sda2",),
          "D-Unet+SDA2": ("directunet", "sda2"), "MM-Net": ("mmnet",), "MM-Net-UNet": ("mmnet_unet",),
-         "4DVarNet": ("fdvnet",), "4DVarNet-V0": ("fdvnetv0",), "ICTM": ("sda2",),
+         "Unrolling": ("unrolling",), "ICTM": ("sda2",),
          "MM-Net-LSTM-nobound": ("mmnet_lstm_nobound",), "MM-Net-UNet-nobound": ("mmnet_unet_nobound",),
-         "MM-Net-UNet-backtrack": ("mmnet_unet_backtrack",), "MM-Net-Phys": ("mmnet_phys",), "4DVarNet-V0-Phys": ("fdvnetv0_phys",)}
-SINGLE_PASS = {"MM-Net": "mmnet", "MM-Net-UNet": "mmnet_unet", "4DVarNet": "fdvnet", "4DVarNet-V0": "fdvnetv0",
+         "MM-Net-UNet-backtrack": ("mmnet_unet_backtrack",), "MM-Net-Phys": ("mmnet_phys",), "Unrolling-Phys": ("unrolling_phys",),
+         "D-Unet-Interp": ("directunet_interp",), "D-Unet-Interp-Small": ("directunet_interp_small",),
+         "D-Unet-Shift300": ("directunet_shift300",),
+         "FDV1": ("fdv1",), "FDV2": ("fdv2",)}
+SINGLE_PASS = {"MM-Net": "mmnet", "MM-Net-UNet": "mmnet_unet", "Unrolling": "unrolling",
                "MM-Net-LSTM-nobound": "mmnet_lstm_nobound", "MM-Net-UNet-nobound": "mmnet_unet_nobound",
-               "MM-Net-UNet-backtrack": "mmnet_unet_backtrack", "MM-Net-Phys": "mmnet_phys", "4DVarNet-V0-Phys": "fdvnetv0_phys"}
+               "MM-Net-UNet-backtrack": "mmnet_unet_backtrack", "MM-Net-Phys": "mmnet_phys", "Unrolling-Phys": "unrolling_phys",
+               "D-Unet-Interp": "directunet_interp", "D-Unet-Interp-Small": "directunet_interp_small",
+               "D-Unet-Shift300": "directunet_shift300",
+               "FDV1": "fdv1", "FDV2": "fdv2"}
 GW_GRID = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 40.0]
 ICTM_LAM_GRID = [1e5, 1e6, 1e7]
 ICTM_LR_GRID = [1e-2, 3e-2, 1e-1]
@@ -118,6 +131,7 @@ def main():
                    help="evaluate the l63_models/ default-config runs trained under this folder (L63_<model><suffix>/); "
                         "'mmnet_unet' maps to L63_mmnet")
     p.add_argument("--ckpt-suffix", default="_seed42")
+    p.add_argument("--variant", default=None, help="load EXP/L63B50_<model>_<variant>_seed42 checkpoints (e.g. shift300)")
     p.add_argument("--out", default=OUT_DIR)
     a = p.parse_args()
 
@@ -125,8 +139,9 @@ def main():
     stats = load_norm_stats(NORM_STATS)
     needed = {k for m in a.methods for k in NEEDS[m]}
     ckpts = checkpoints(a.exp_prefix or ("L63B" if a.obs_interval == 10 else f"L63B{a.obs_interval}"),
-                        a.ckpt_root, a.ckpt_suffix)
+                        a.ckpt_root, a.ckpt_suffix, a.variant)
     models = {k: load_model(c, cfg, device=device)[0] for k, (c, cfg) in ckpts.items() if k in needed}
+    print(f"loaded models: {sorted(models)}", flush=True)
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, f"table2_l63_neural_obs{a.obs_interval}.json")
     results = json.load(open(path)) if os.path.exists(path) else {}

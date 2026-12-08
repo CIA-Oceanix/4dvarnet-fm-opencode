@@ -1,0 +1,15 @@
+# @package _global_
+# D-Unet with mask channel, linear-interpolated observations as extra input and a residual output on top of that
+# interpolation, at obs_interval 50 (6 obs per window); 300 epochs because the plain D-Unet's val loss bottoms out
+# early (epoch ~300) and then overfits.
+defaults:
+  - /l63_models/directunet
+  - _self_
+experiment_id: L63B50_directunet_interp
+model:
+  monai_direct_unet:
+    use_mask: true
+    interp_input: true
+    residual: true
+training:
+  stage1: {epochs: 300}

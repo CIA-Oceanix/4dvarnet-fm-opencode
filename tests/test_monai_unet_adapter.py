@@ -158,3 +158,24 @@ def test_monai_predict_state_cfm_tau0_trains_and_samples_in_one_pass():
         out = m.sample(batch)
     assert out.shape == batch.obs.shape
     assert len(taus) == 2 and all(torch.all(t == 0) for t in taus)
+
+
+def test_interpolate_observations_linear_and_edges():
+    from models.monai_unet_adapter import interpolate_observations
+    obs = torch.zeros(1, 7, 1)
+    observed = torch.tensor([[False, True, False, False, True, False, False]])
+    obs[0, 1, 0], obs[0, 4, 0] = 1.0, 4.0
+    out = interpolate_observations(obs, observed)[0, :, 0]
+    assert torch.allclose(out, torch.tensor([1.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0]))
+
+
+def test_monai_direct_unet_mask_interp_residual_forward():
+    from types import SimpleNamespace
+
+    from models.monai_unet_adapter import MonaiDirectUNet
+    m = MonaiDirectUNet(state_dim=3, hidden_channels=[8, 16], num_res_blocks=1, norm_num_groups=8,
+                        use_mask=True, interp_input=True, residual=True)
+    obs = torch.full((2, 32, 3), float("nan"))
+    obs[:, ::8] = torch.randn(2, 4, 3)
+    out = m(SimpleNamespace(obs=obs, forcing=torch.zeros(2, 32), params=None))
+    assert out.shape == (2, 32, 3) and torch.isfinite(out).all()

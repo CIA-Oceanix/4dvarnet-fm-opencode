@@ -1,0 +1,23 @@
+# @package _global_
+# Unrolling with the physical L63 prior: the UNet update also receives grad_x 0.5*||x - Phi_phys(x)||^2 (RK4 one-step
+# residual, nominal sigma/rho/beta, physical units). 6 obs/window: test RMSE S0 1.255 / S1 1.258 (L63B50_unrolling_phys).
+# The no-physical-model counterpart is unrolling.yaml.
+defaults:
+  - /l63_models/base
+  - _self_
+experiment_id: L63_unrolling_phys
+model:
+  model_type: unrolling
+  unrolling:
+    hidden_channels: [32, 64, 128]
+    n_iter: 10
+    step: 1.0
+    use_mask: false
+    share_weights: true
+    init: zeros
+    prior: l63
+    prior_weight: 1.0
+    dt: 0.01
+    phys_params: [10.0, 28.0, 2.6666667]
+    phys_substeps: 1
+    learn_phys_params: false

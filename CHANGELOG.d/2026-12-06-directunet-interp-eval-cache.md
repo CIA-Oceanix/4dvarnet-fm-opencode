@@ -1,0 +1,6 @@
+## 2026-12-06: D-Unet mask/interpolation options, eval window cache, tuned 4D-Var rows
+
+**Summary:** `MonaiDirectUNet` gains opt-in `use_mask`, `interp_input` and `residual` (linear interpolation of the sparse observations as extra input / residual base); two 300-epoch L63 obs50 variants trained (`L63B50_directunet_interp`, `_interp_small`) and scored as `D-Unet-Interp(-Small)`. `eval_da_l63.make_dataset` caches the evaluation windows in `dataset_cache/` so evals skip the ~2 s/window simulation. The default eval table's Strong/Weak 4D-Var rows were re-run with the tuned sub-window/q_var.
+**Files modified:** `models/monai_unet_adapter.py` — `interpolate_observations`, new options; `train.py` — passes them; `eval_da_l63.py` — window cache; `eval_neural_l63.py` — `D-Unet-Interp*` methods, "loaded models" log line; `config/experiment/L63B50_directunet_interp*.yaml`; `tests/test_monai_unet_adapter.py` — interpolation and forward tests.
+**Rationale:** The plain D-Unet overfits (train loss 0.0008, val 0.1) and sees no mask or interpolation; the eval re-simulated its windows on every run.
+**Verification:** `pytest tests/test_monai_unet_adapter.py` passes (14); cached windows identical to regenerated ones; obs50 test RMSE S0/S1: default D-Unet 1.712/1.702, Interp 1.634/1.809, Interp-Small 1.694/1.690.

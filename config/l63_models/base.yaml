@@ -1,6 +1,8 @@
 # @package _global_
 # Shared L63 protocol for the default model configs: S0/S1 training data, 6 observations per 300-step window
-# (obs_interval 50), cosine LR, 1200 epochs, per-channel z-score normalisation (experiments/l63_norm_stats.pt).
+# (obs_interval 50), cosine LR, 1200 epochs, per-channel z-score normalisation (experiments/l63_norm_stats.pt),
+# and random start-shift augmentation (train_shift_max 300: training trajectories 300 steps longer, a window cropped at a random
+# start in [0, 300] on every access). Set data.train_shift_max=0 for the old fixed t0 = 0 training windows.
 defaults:
   - /lorenz63_default
   - _self_
@@ -19,3 +21,5 @@ data:
   num_val_windows: 100
   num_test_windows: 200
   test_param_noise: 0.2
+  train_shift_max: 300
+  gen_procs: 16

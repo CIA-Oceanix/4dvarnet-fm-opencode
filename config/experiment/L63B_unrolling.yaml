@@ -1,12 +1,12 @@
 # @package _global_
-# 4DVarNetV0 (L63): x <- x - step * UNet(x, y), 10 shared-weight iterations from x = 0. Same protocol as L63B_mmnet
+# Unrolling (L63): x <- x - step * UNet(x, y), 10 shared-weight iterations from x = 0. Same protocol as L63B_mmnet
 # (S0/S1, obs every 10 steps, cosine LR, 1200 epochs, per-channel z-score normalisation); loss = MSE(x_K, truth).
 defaults:
   - /lorenz63_default
   - _self_
 model:
-  model_type: fdvnetv0
-  fdvnetv0:
+  model_type: unrolling
+  unrolling:
     hidden_channels: [32, 64, 128]
     n_iter: 10
     step: 1.0

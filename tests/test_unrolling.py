@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from models.fdvnet_v0 import FourDVarNetV0
+from models.unrolling import UnrollingNet
 
 
 class _Batch:
@@ -15,7 +15,7 @@ class _Batch:
 @pytest.mark.parametrize("use_mask", [False, True])
 @pytest.mark.parametrize("share", [True, False])
 def test_forward_shape_finite_and_trainable(use_mask, share):
-    m = FourDVarNetV0(hidden_channels=(8, 16), n_iter=3, use_mask=use_mask, share_weights=share)
+    m = UnrollingNet(hidden_channels=(8, 16), n_iter=3, use_mask=use_mask, share_weights=share)
     out = m(_Batch())
     assert out.shape == (2, 40, 3) and torch.isfinite(out).all()
     m.compute_loss(_Batch()).backward()
@@ -23,5 +23,5 @@ def test_forward_shape_finite_and_trainable(use_mask, share):
 
 
 def test_zero_init_network_leaves_state_at_init():
-    m = FourDVarNetV0(hidden_channels=(8, 16), n_iter=3, init="zeros")
+    m = UnrollingNet(hidden_channels=(8, 16), n_iter=3, init="zeros")
     assert torch.allclose(m(_Batch()), torch.zeros(2, 40, 3), atol=1e-6)

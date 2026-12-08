@@ -1,7 +1,0 @@
-# @package _global_
-# L63B_fdvnet at obs_interval 20 (15 obs times per 300-step window): obs-count sweep.
-defaults:
-  - /experiment/L63B_fdvnet
-  - _self_
-data:
-  obs_interval: 20

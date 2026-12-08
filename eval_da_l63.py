@@ -14,6 +14,7 @@ from models.lorenz63_dynamics import Lorenz63Dynamics
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE, "experiments", "l63_da_table2")
+EVAL_CACHE_DIR = os.path.join(BASE, "dataset_cache")
 DT = 0.01
 DEFAULT_OBS_INTERVAL = 10
 WINDOW_STEPS = 300
@@ -28,9 +29,23 @@ def make_dataset(case, seed, num_windows, obs_interval=DEFAULT_OBS_INTERVAL):
     cfg = Lorenz63Config(case=1, seed=seed, num_windows=num_windows, T_max=3.0, obs_interval=obs_interval,
                          param_bias=0.0 if case == "s0" else 0.15,
                          forcing_state_bias=0.0 if case == "s0" else 0.1)
-    if case == "s0":
-        return RandomParamLorenz63Dataset(cfg, param_noise=0.2)
-    return RandomBiasLorenz63Dataset(cfg, param_noise=0.2, bias_mode="fixed")
+
+    def build(cached_windows=None):
+        if case == "s0":
+            return RandomParamLorenz63Dataset(cfg, param_noise=0.2, cached_windows=cached_windows)
+        return RandomBiasLorenz63Dataset(cfg, param_noise=0.2, bias_mode="fixed", cached_windows=cached_windows)
+
+    cache_file = os.path.join(EVAL_CACHE_DIR, f"eval_l63_{case}_seed{seed}_n{num_windows}_obs{obs_interval}.pt")
+    if os.path.exists(cache_file):
+        print(f"  loaded cached {case} windows (seed {seed}, n {num_windows}, obs {obs_interval})", flush=True)
+        return build(torch.load(cache_file, weights_only=False))
+    ds = build()
+    os.makedirs(EVAL_CACHE_DIR, exist_ok=True)
+    tmp = f"{cache_file}.{os.getpid()}.tmp"
+    torch.save(ds.windows, tmp)
+    os.replace(tmp, cache_file)
+    print(f"  generated and cached {case} windows (seed {seed}, n {num_windows}, obs {obs_interval})", flush=True)
+    return ds
 
 
 def force_key(case):

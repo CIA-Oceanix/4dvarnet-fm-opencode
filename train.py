@@ -40,13 +40,14 @@ EXP_DIR = os.path.join(BASE, "experiments")
 def make_experiment_dataloaders(datasets, batch_size=32, train_mix="cs1+cs2",
                                 num_workers=4, randomize_params=False, param_noise=0.2,
                                 base_cfg=None, num_train_windows=1000,
-                                data_setup="legacy", with_params=False, norm_stats=None):
+                                data_setup="legacy", with_params=False, norm_stats=None, train_shift_max=0):
     kw = dict(batch_size=batch_size, collate_fn=make_collate_fm(norm_stats),
               num_workers=num_workers, pin_memory=True)
     if data_setup == "s0_s1":
         obs_cfg = {"obs_interval": base_cfg.obs_interval, "R_var": base_cfg.R_var} if base_cfg else {}
+        shift_cfg = {"shift_max": train_shift_max, "window_steps": base_cfg.num_steps} if train_shift_max else {}
         return {
-            "train": DataLoader(FlowMatchingDataset(datasets["train"], with_params=True, **obs_cfg), shuffle=True, **kw),
+            "train": DataLoader(FlowMatchingDataset(datasets["train"], with_params=True, **obs_cfg, **shift_cfg), shuffle=True, **kw),
             "val": DataLoader(FlowMatchingDataset(datasets["val"], with_params=True, **obs_cfg), shuffle=False, **kw),
         }
     if randomize_params and base_cfg is not None:
@@ -171,6 +172,9 @@ def model_factory(cfg: DictConfig, device: torch.device):
             cond_extra_dim=mdu.get("cond_extra_dim", 1 + param_dim),
             num_res_blocks=mdu.get("num_res_blocks", 2),
             norm_num_groups=mdu.get("norm_num_groups", 32),
+            use_mask=mdu.get("use_mask", False),
+            interp_input=mdu.get("interp_input", False),
+            residual=mdu.get("residual", False),
         )
     elif model_type == "mmnet":
         from models.mmnet import MMNet
@@ -216,16 +220,16 @@ def model_factory(cfg: DictConfig, device: torch.device):
             armijo=mm.get("armijo", 1e-4),
             max_backtracks=mm.get("max_backtracks", 8),
         )
-    elif model_type == "fdvnetv0":
-        from models.fdvnet_v0 import FourDVarNetV0
-        fv = cfg.model.fdvnetv0
+    elif model_type == "unrolling":
+        from models.unrolling import UnrollingNet
+        fv = cfg.model.unrolling
         v0_mean = v0_std = None
         if fv.get("prior", "none") == "l63" and cfg.get("data", {}).get("normalize", False):
             from data.normalization import ensure_l63_norm_stats, load_norm_stats
             v0_stats = load_norm_stats(ensure_l63_norm_stats(
                 cfg.data, cfg.data.get("norm_stats_path", os.path.join(EXP_DIR, "l63_norm_stats.pt"))))
             v0_mean, v0_std = v0_stats["mean"], v0_stats["std"]
-        model = FourDVarNetV0(
+        model = UnrollingNet(
             prior=fv.get("prior", "none"),
             prior_weight=fv.get("prior_weight", 1.0),
             dt=fv.get("dt", 0.01),
@@ -244,25 +248,6 @@ def model_factory(cfg: DictConfig, device: torch.device):
             use_mask=fv.get("use_mask", False),
             share_weights=fv.get("share_weights", True),
             init=fv.get("init", "zeros"),
-        )
-    elif model_type == "fdvnet":
-        from models.fdvnet import FourDVarNet
-        fv = cfg.model.fdvnet
-        model = FourDVarNet(
-            state_dim=cfg.model.state_dim,
-            n_iter=fv.get("n_iter", 10),
-            alpha=fv.get("alpha", 1.0),
-            lambda_obs=fv.get("lambda_obs", 1.0),
-            lambda_prior=fv.get("lambda_prior", 1.0),
-            phi_channels=fv.get("phi_channels", 32),
-            phi_kernel=fv.get("phi_kernel", 5),
-            phi_layers=fv.get("phi_layers", 2),
-            two_scale=fv.get("two_scale", True),
-            solver_channels=fv.get("solver_channels", 32),
-            solver_layers=fv.get("solver_layers", 3),
-            share_weights=fv.get("share_weights", True),
-            init=fv.get("init", "zeros"),
-            loss_type=fv.get("loss_type", "supervised"),
         )
     elif model_type == "monai_direct_unet_2d":
         from models.monai_unet_l96_2d import MonaiDirectUNet2D
@@ -640,7 +625,7 @@ def evaluate_model(model, dataset, device, model_type="tweedie", return_params=F
                                  norm_stats=norm_stats)
         if model_type == "tweedie":
             pred = model(batch.obs).detach().cpu().numpy()[0]
-        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet", "fdvnetv0", "fdvnet"):
+        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet", "unrolling"):
             pred = model(batch).detach().cpu().numpy()[0]
         elif model_type in ("vanilla_cfm", "monai_vanilla_cfm"):
             pred = model.sample(batch).detach().cpu().numpy()[0]
@@ -720,7 +705,7 @@ def save_trajectories(model, dataset, device, model_type, save_path,
                                  norm_stats=norm_stats)
         if model_type == "tweedie":
             pred = model(batch.obs).detach().cpu().numpy()[0]
-        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet", "fdvnetv0", "fdvnet"):
+        elif model_type in ("direct_unet", "monai_direct_unet", "monai_direct_unet_2d", "mmnet", "unrolling"):
             pred = model(batch).detach().cpu().numpy()[0]
         elif model_type in ("vanilla_cfm", "monai_vanilla_cfm"):
             pred = model.sample(batch).detach().cpu().numpy()[0]
@@ -907,6 +892,8 @@ def main(cfg: DictConfig):
                     num_test_windows=dc.get("num_test_windows", 200),
                     param_noise=dc.get("test_param_noise", 0.2),
                     bias_range=(0.0, bias_max),
+                    train_extra_steps=dc.get("train_shift_max", 0),
+                    gen_procs=dc.get("gen_procs", 1),
                 )
                 test_keys = ["test_s0", "test_s1"]
         else:
@@ -1006,6 +993,7 @@ def main(cfg: DictConfig):
             num_train_windows=dc.get("num_train_windows", 1000),
             data_setup=data_setup,
             with_params=(model_type in ("joint_cfm", "joint_cfm_coupled", "joint_direct_unet")),
+            train_shift_max=dc.get("train_shift_max", 0),
         )
 
     print(f"  Train: {len(loaders['train'].dataset)}, Val: {len(loaders['val'].dataset)}")

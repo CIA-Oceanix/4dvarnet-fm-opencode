@@ -332,9 +332,9 @@ def test_l63_prior_analytic_bound_keeps_cost_monotone():
     assert all(torch.all(b <= a + 1e-4) for a, b in zip(costs[:-1], costs[1:]))
 
 
-def test_fdvnetv0_phys_prior_runs_and_trains():
-    from models.fdvnet_v0 import FourDVarNetV0
-    model = FourDVarNetV0(hidden_channels=(8, 16), n_iter=2, prior="l63", norm_mean=torch.zeros(3), norm_std=torch.ones(3))
+def test_unrolling_phys_prior_runs_and_trains():
+    from models.unrolling import UnrollingNet
+    model = UnrollingNet(hidden_channels=(8, 16), n_iter=2, prior="l63", norm_mean=torch.zeros(3), norm_std=torch.ones(3))
     batch = _Batch()
     out = model(batch)
     assert out.shape == (2, 40, 3) and torch.isfinite(out).all()

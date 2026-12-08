@@ -5,7 +5,7 @@ import torch.nn.functional as F
 from models.monai_unet_adapter import MonaiUNet1D
 
 
-class FourDVarNetV0(nn.Module):
+class UnrollingNet(nn.Module):
     def __init__(self, state_dim: int = 3, hidden_channels=(32, 64, 128), n_iter: int = 10, step: float = 1.0,
                  num_res_blocks: int = 1, norm_num_groups: int = 8, dropout: float = 0.0,
                  use_mask: bool = False, share_weights: bool = True, init: str = "zeros",

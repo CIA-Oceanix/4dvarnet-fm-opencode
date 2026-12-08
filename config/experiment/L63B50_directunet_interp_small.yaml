@@ -1,0 +1,11 @@
+# @package _global_
+# L63B50_directunet_interp with a smaller, more regularised network (hidden 32/64/128, dropout 0.3) against overfitting.
+defaults:
+  - /experiment/L63B50_directunet_interp
+  - _self_
+experiment_id: L63B50_directunet_interp_small
+model:
+  monai_direct_unet:
+    hidden_channels: [32, 64, 128]
+    dropout: 0.3
+    norm_num_groups: 16

@@ -1,0 +1,10 @@
+# @package _global_
+# fdv2 on L63 trained with random start-shift augmentation (see L63B50_directunet_shift300): trajectories simulated 300
+# steps longer, each access crops a window at a random delta in [0, 300], observations redrawn on the 50-step grid.
+defaults:
+  - /l63_models/fdv2
+  - _self_
+experiment_id: L63B50_fdv2_shift300
+data:
+  train_shift_max: 300
+  gen_procs: 16

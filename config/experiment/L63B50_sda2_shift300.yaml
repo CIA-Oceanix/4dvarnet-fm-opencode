@@ -1,0 +1,11 @@
+# @package _global_
+# Default sda2 (seed 42) trained with random start-shift augmentation: training trajectories are simulated 300 steps
+# longer and each access crops a window starting at a random delta in [0, 300] steps (observations redrawn on the 50-step grid).
+# Validation/test windows are unchanged (start at t0 = 0).
+defaults:
+  - /l63_models/sda2
+  - _self_
+experiment_id: L63B50_sda2_shift300
+data:
+  train_shift_max: 300
+  gen_procs: 16

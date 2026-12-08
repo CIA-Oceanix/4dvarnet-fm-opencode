@@ -18,7 +18,7 @@ from evaluation.neural_inference import load_model
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "experiments", "l63_obs_sweep")
 SPLIT_SEEDS = {"train": {"s0": 42, "s1": 42}, "val": {"s0": 99, "s1": 99}, "test": {"s0": 123, "s1": 131}}
 DA_METHODS = ("ETKF", "EnKF", "ETKS", "Strong-4DVar", "Weak-4DVar")
-NEURAL_METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "MM-Net", "MM-Net-UNet", "4DVarNet", "4DVarNet-V0")
+NEURAL_METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "MM-Net", "MM-Net-UNet", "Unrolling")
 
 
 def rmse_of(res):

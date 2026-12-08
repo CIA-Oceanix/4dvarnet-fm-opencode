@@ -82,8 +82,10 @@ class FlowMatchingDataset(Dataset):
                  obs_var_indices=None, use_biased_params: bool = False,
                  resample_bias_draws: bool = False, bias_max: float = 0.2,
                  noisy_da_bias: bool = False, noisy_da_max: float = 1.5,
-                 with_true_forcing: bool = False):
+                 with_true_forcing: bool = False, shift_max: int = 0, window_steps: int = 0):
         self.source = lorenz_dataset
+        self.shift_max = shift_max
+        self.window_steps = window_steps
         self.T_max = T_max
         self.with_params = with_params
         self.obs_interval = obs_interval
@@ -137,6 +139,14 @@ class FlowMatchingDataset(Dataset):
     def __getitem__(self, idx):
         from data.lorenz63 import generate_observations
         w = self.source[idx]
+        if self.shift_max > 0:
+            delta = int(torch.randint(0, self.shift_max + 1, (1,)))
+            stop = delta + self.window_steps
+            w = {**w, "true_state": w["true_state"][delta:stop],
+                 "forcing_corrupted": w["forcing_corrupted"][delta:stop],
+                 "forcing_true": w["forcing_true"][delta:stop]}
+            w["obs"], w["obs_mask"] = generate_observations(
+                w["true_state"], self.obs_interval, self.R_var, int(torch.randint(0, 2 ** 31 - 1, (1,))))
         if "obs" not in w or "obs_mask" not in w:
             obs_seed = w.get("obs_seed", self.obs_interval + idx)
             obs, obs_mask = generate_observations(

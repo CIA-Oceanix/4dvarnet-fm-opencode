@@ -185,6 +185,21 @@ class MonaiUNet1D(nn.Module):
         return self.backbone(inp, timesteps)
 
 
+def interpolate_observations(obs: torch.Tensor, observed: torch.Tensor) -> torch.Tensor:
+    """Linear interpolation over time of (B, T, D) ``obs`` known where ``observed`` (B, T) is True, held constant at the ends."""
+    B, T, _ = obs.shape
+    idx = torch.arange(T, device=obs.device).expand(B, T)
+    prev = torch.cummax(torch.where(observed, idx, torch.full_like(idx, -1)), dim=1).values
+    nxt = torch.flip(torch.cummin(torch.flip(torch.where(observed, idx, torch.full_like(idx, T)), [1]), dim=1).values, [1])
+    prev_c, nxt_c = prev.clamp(0, T - 1), nxt.clamp(0, T - 1)
+    prev = torch.where(prev < 0, nxt_c, prev_c)
+    nxt = torch.where(nxt >= T, prev, nxt_c)
+    span = (nxt - prev).clamp_min(1).to(obs.dtype)
+    w = torch.where(nxt == prev, torch.zeros_like(span), (idx - prev).to(obs.dtype) / span).unsqueeze(-1)
+    gather = lambda i: torch.gather(obs, 1, i.unsqueeze(-1).expand(-1, -1, obs.shape[-1]))
+    return (1 - w) * gather(prev) + w * gather(nxt)
+
+
 class MonaiDirectUNet(nn.Module):
     """MonaiUNet1D-backed drop-in for models.direct_unet.DirectUNet: same
     FlowMatchingBatch-taking forward() (obs/forcing/params -> single-pass
@@ -194,16 +209,20 @@ class MonaiDirectUNet(nn.Module):
     """
 
     def __init__(self, state_dim=24, hidden_channels=None, dropout=0.1, param_dim=0,
-                 cond_extra_dim=0, num_res_blocks=2, norm_num_groups=32):
+                 cond_extra_dim=0, num_res_blocks=2, norm_num_groups=32,
+                 use_mask=False, interp_input=False, residual=False):
         super().__init__()
         self.state_dim = state_dim
         self.param_dim = param_dim
         self.cond_extra_dim = cond_extra_dim
+        self.use_mask = use_mask
+        self.interp_input = interp_input
+        self.residual = residual
         if hidden_channels is None:
             hidden_channels = [64, 128, 256]
         self.monai_unet = MonaiUNet1D(
             state_dim=state_dim,
-            obs_dim=state_dim + cond_extra_dim,
+            obs_dim=state_dim + cond_extra_dim + (state_dim if interp_input else 0) + (1 if use_mask else 0),
             hidden_channels=hidden_channels,
             num_res_blocks=num_res_blocks,
             norm_num_groups=norm_num_groups,
@@ -224,10 +243,16 @@ class MonaiDirectUNet(nn.Module):
                 cond = torch.cat([cond, params_t], dim=-1)
         else:
             cond = obs_clean
+        observed = ~torch.isnan(obs[..., 0])
+        interp = interpolate_observations(obs_clean, observed) if (self.interp_input or self.residual) else None
+        if self.interp_input:
+            cond = torch.cat([cond, interp], dim=-1)
+        if self.use_mask:
+            cond = torch.cat([cond, observed.unsqueeze(-1).to(cond.dtype)], dim=-1)
         x = torch.zeros(B, D, T, device=obs.device)
         tau = torch.zeros(B, device=obs.device)
-        out = self.monai_unet(x, obs=cond.transpose(1, 2), tau=tau)
-        return out.transpose(1, 2)
+        out = self.monai_unet(x, obs=cond.transpose(1, 2), tau=tau).transpose(1, 2)
+        return out + interp if self.residual else out
 
 
 class MonaiVanillaCFM(VanillaCFM):
