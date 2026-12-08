@@ -182,7 +182,7 @@ Notebook visualization: `./notebooks/l63_method_comparison.ipynb`
 | Unrolling | 1.184 | 0.981 | – | <u>1.187</u> | <u>0.981</u> | – |
 | Unrolling-Phys | <u>1.151</u> | <u>0.982</u> | – | 1.107 | 0.984 | – |
 | FDV1 | 1.399 | 0.974 | – | 1.390 | 0.974 | – |
-| FDV2 (ongoing) | – | – | – | – | – | – |
+| FDV2 | 1.586 | 0.967 | – | 1.500 | 0.971 | – |
 
 
 ## Running te code
