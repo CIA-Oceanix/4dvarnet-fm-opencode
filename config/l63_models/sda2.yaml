@@ -1,14 +1,13 @@
 # @package _global_
-# SDA2-M: unconditional flow prior conditioned on the window's true (sigma, rho, beta, c1). Observations enter only at
-# sampling time (guided), so evaluate with a guided sampler; the training-time RMSE in results.json is not meaningful.
+# SDA2 with a fully unconditional flow prior: the forcing and the physical parameters (corrupted in S1) are not fed to the network.
+# Observations enter only at sampling time (guided / ICTM); the training-time RMSE in results.json is not meaningful.
 defaults:
   - /l63_models/base
   - _self_
 experiment_id: L63_sda2
 model:
-  model_type: monai_sda_prior_cond
+  model_type: monai_sda_prior
   state_dim: 3
-  param_dim: 4
   monai_sda_prior:
     hidden_channels: [64, 128, 256]
     N_outer: 10

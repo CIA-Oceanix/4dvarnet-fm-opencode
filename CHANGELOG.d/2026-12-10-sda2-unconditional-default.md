@@ -1,0 +1,6 @@
+## 2026-12-10: Unconditional SDA2 / ICTM become the L63 defaults
+
+**Summary:** `config/l63_models/sda2.yaml` is now the unconditional prior (`monai_sda_prior`, no forcing / parameter conditioning); SDA2, ICTM and D-Unet+SDA2 use it, and D-Unet+ICTM (ICTM warm-started at `tau0` from the D-Unet estimate; `ictm_sample(mean_estimate, tau0)`) is added. The conditional `monai_sda_prior_cond` default config, its shift300 run (`L63B50_sda2_shift300_seed42`), `l63_default/L63_sda2_seed42`, the old `l63_shift300_all/{sda2,ictm,hybrid}` result folders, their result rows and notebook caches are deleted.
+**Files modified:** `config/l63_models/sda2.yaml`, `config/experiment/L63B50_sda2_shift300.yaml`, `eval_neural_l63.py` (`D-Unet+ICTM`), `evaluation/ictm_sampler.py`, `l63_notebook_data.py`, `notebooks/l63_method_comparison.ipynb`, `L63_NEURAL_MODELS.md`
+**Rationale:** In S1 the conditional prior was fed the corrupted forcing and parameters, so SDA2 / ICTM degraded (4.9 / 2.8 RMSE vs 1.1 with true inputs); the unconditional prior keeps S0 and S1 close (SDA2 4.244 / 4.247, ICTM 3.662 / 3.806, D-Unet+SDA2 1.376 / 1.416, D-Unet+ICTM 1.641 / 1.689), at the cost of a worse S0.
+**Verification:** re-scoring SDA2 from the renamed default checkpoint reproduces S0 RMSE 4.244.

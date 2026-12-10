@@ -1,0 +1,9 @@
+# @package _global_
+# fdv2_phys (default config, shift300 is the default training data): seed 42, 1200 epochs.
+defaults:
+  - /l63_models/fdv2_phys
+  - _self_
+experiment_id: L63B50_fdv2phys_shift300
+data:
+  train_shift_max: 300
+  gen_procs: 16

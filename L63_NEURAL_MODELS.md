@@ -52,9 +52,9 @@ for τ in grid(10 steps):
 ```
 
 ### SDA2
-- **Default config:** `config/l63_models/sda2.yaml`
-- **Input:** `(x_τ, τ)`, no observations
-- **Loss:** `||v_θ − (x₁ − x₀)||²`, unconditional
+- **Default config:** `config/l63_models/sda2.yaml` (`monai_sda_prior`, unconditional)
+- **Input:** `(x_τ, τ)`: no observations, no forcing, no parameters. Observations enter only through the guidance at sampling time
+- **Loss:** `||v_θ − (x₁ − x₀)||² + 0.1·||∇ₜ v_θ − ∇ₜ(x₁ − x₀)||²` (the second term is the temporal-gradient loss, `use_gradient: true`)
 - **Update:**
 ```
 x = 0.5 * ε
@@ -63,6 +63,7 @@ for τ in grid(10 steps):
     x̂₁ = x + (1 − τ) * v
     g  = grad_x ||m * (y − x̂₁)||²
     x  = x + Δτ * v − gw * g / ||g||
+# gw tuned on validation windows (S0 and S1: 5.0); 30 members, the mean is the estimate
 ```
 
 ### D-Unet+SDA2
@@ -73,7 +74,11 @@ for τ in grid(10 steps):
 ```
 x = (1 − τ₀) * (0.5 * ε) + τ₀ * x̂
 for τ in grid(τ₀ → 1):
-    same step as SDA2
+    v  = v_θ(x, τ)
+    x̂₁ = x + (1 − τ) * v
+    g  = grad_x ||m * (y − x̂₁)||²
+    x  = x + Δτ * v − gw * g / ||g||
+# 30 members; (τ₀, gw) tuned on validation windows (S0 and S1: 0.5, 0.5)
 ```
 
 ### ICTM
@@ -83,10 +88,25 @@ for τ in grid(τ₀ → 1):
 - **Update:**
 ```
 x = 0.5 * ε
-for τ in grid(10 steps):
-    x = x + Δτ * v_θ(x, τ)                      # prior step
-    repeat Adam steps on  λ * ||m * (x − y)||² − log p(x_τ)
-# 8 members averaged
+for τ in grid(100 steps):
+    y_τ+Δτ = (τ+Δτ) * y + (1 − τ − Δτ) * x₀            # corrupted auxiliary path
+    one Adam step (lr) on x:  λ * ||m * (x + Δτ * v_θ(x, τ) − y_τ+Δτ)||² − log p(x_τ)
+    x = x + Δτ * v_θ(x, τ)                              # prior step
+# 8 members averaged; (λ, lr) tuned on validation windows (S0 and S1: 1e6, 0.03)
+```
+
+### D-Unet+ICTM
+- **Default config:** none of its own; it uses the `directunet` and `sda2` checkpoints
+- **Input:** the D-Unet estimate `x̂` and `y`
+- **Loss:** none (both parts are pretrained)
+- **Update:** ICTM started at `τ₀`: only the steps from `τ₀` to 1 are run
+```
+x = (1 − τ₀) * (0.5 * ε) + τ₀ * x̂
+for τ in grid(τ₀ → 1, 100 steps):
+    y_τ+Δτ = (τ+Δτ) * y + (1 − τ − Δτ) * x₀            # x₀ is the noise part of the start
+    one Adam step (lr) on x:  λ * ||m * (x + Δτ * v_θ(x, τ) − y_τ+Δτ)||² − log p(x_τ)
+    x = x + Δτ * v_θ(x, τ)
+# 8 members; (τ₀, λ, lr) tuned on validation windows (S0 and S1: 0.5, 1e6, 0.01)
 ```
 
 ### MM-Net
@@ -101,13 +121,28 @@ for k in range(10):
     x = x − γ * p * ∇J(x)
 ```
 
-### MM-Net-Phys
-- **Default config:** `config/l63_models/mmnet_phys.yaml`
-- **Input:** as MM-Net, but `Φ` is one RK4 step of the L63 equations (fixed)
-- **Loss:** same as MM-Net, but `Φ` has no trainable parameters, so `||Φ(x) − x||²` is a constant (zero gradient) and only `||x_K − x||²` trains the model
+### MM-Net-PhysGrad
+- **Default config:** `config/l63_models/mmnet_physgrad.yaml`
+- **Input:** `x_k`, `y`, `m` and `Φ` = one RK4 step of the L63 equations (fixed), with cost `J(x) = ½·||m(y − x)||² + ½·||x − Φ(x)||²`
+- **Loss:** `||x_K − x||² + ||Φ(x) − x||²`, where `Φ` has no trainable parameters, so the second term is a constant (zero gradient) and only `||x_K − x||²` trains the model
 - **Update:**
 ```
-same loop as MM-Net
+x = 1e-3 * ε
+for k in range(10):
+    p = UNet_curvature(x, ∇J(x))     # positive
+    x = x − γ * p * ∇J(x)
+```
+
+### MM-Net-Phys
+- **Default config:** `config/l63_models/mmnet_phys.yaml`
+- **Input:** `x_k`, `y`, `m` and `Φ` = one RK4 step of the L63 equations (fixed), with cost `J(x) = ½·||m(y − x)||² + ½·||x − Φ(x)||²`; the curvature network receives `∇J(x_k)` and the physics residual `x_k − Φ(x_k)`
+- **Loss:** `||x_K − x||² + ||Φ(x) − x||²`, where `Φ` has no trainable parameters, so the second term is a constant and only `||x_K − x||²` trains the model
+- **Update:**
+```
+x = 1e-3 * ε
+for k in range(10):
+    p = UNet_curvature(x, [∇J(x), x − Φ(x)])     # positive
+    x = x − γ * p * ∇J(x)
 ```
 
 ### Unrolling
@@ -123,6 +158,17 @@ for k in range(10):
 
 ### Unrolling-Phys
 - **Default config:** `config/l63_models/unrolling_phys.yaml`
+- **Input:** `(x_k, y, x_k − Φ_phys(x_k))`, with `Φ_phys` the RK4 L63 step
+- **Loss:** `||x_K − x||²`
+- **Update:**
+```
+x = 0
+for k in range(10):
+    x = x − UNet_k(x, y, x − Φ_phys(x))
+```
+
+### Unrolling-PhysGrad
+- **Default config:** `config/l63_models/unrolling_physgrad.yaml`
 - **Input:** `(x_k, y, ∇ₓ ½·||x_k − Φ_phys(x_k)||²)`, with `Φ_phys` the RK4 L63 step
 - **Loss:** `||x_K − x||²`
 - **Update:**
@@ -154,6 +200,28 @@ for k in range(10):
     x = clip(x − (1/10) * UNet((y − x)*m, x − Φ(x), x, m, k))
 ```
 
+### FDV2-Phys
+- **Default config:** `config/l63_models/fdv2_phys.yaml`
+- **Input:** `concat((y − x_k)*m, x_k − Φ_phys(x_k), x_k, m)` and the iteration index, with `Φ_phys` the fixed RK4 L63 step (FDV2's layout without the learned `Φ`)
+- **Loss:** `||x_K − x||²` (no auxiliary loss: there is no learned `Φ`)
+- **Update:**
+```
+x = sqrt(0.1) * ε
+for k in range(10):
+    x = clip(x − (1/10) * UNet((y − x)*m, x − Φ_phys(x), x, m, k))
+```
+
+### FDV2-PhysGrad
+- **Default config:** `config/l63_models/fdv2_physgrad.yaml`
+- **Input:** `concat((y − x_k)*m, ∇ₓ ½·||x_k − Φ_phys(x_k)||², x_k, m)` and the iteration index
+- **Loss:** `||x_K − x||²`
+- **Update:**
+```
+x = sqrt(0.1) * ε
+for k in range(10):
+    x = clip(x − (1/10) * UNet((y − x)*m, ∇ₓ ½·||x − Φ_phys(x)||², x, m, k))
+```
+
 
 ## Results 
 
@@ -161,28 +229,32 @@ Notebook visualization: `./notebooks/l63_method_comparison.ipynb`
 
 | Method | S0 RMSE | S0 EV | S0 CRPSS | S1 RMSE | S1 EV | S1 CRPSS |
 |---|---|---|---|---|---|---|
-| Strong-4DVar | 2.044 | 0.946 | – | 4.399 | 0.731 | – |
-| Weak-4DVar | 2.039 | 0.946 | – | 4.398 | 0.732 | – |
-| ETKF | 2.907 | 0.889 | 0.747 | 4.489 | 0.722 | 0.494 |
-| EnKF | 2.787 | 0.898 | 0.759 | 4.499 | 0.722 | 0.516 |
-| ETKS | 2.603 | 0.911 | 0.797 | 3.516 | 0.826 | 0.573 |
-
-| Method | S0 RMSE | S0 EV | S0 CRPSS | S1 RMSE | S1 EV | S1 CRPSS |
-|---|---|---|---|---|---|---|
+| **A: DA baselines** | | | | | | |
+| Strong-4DVar | 2.038 | 0.946 | – | 4.398 | 0.732 | – |
+| Weak-4DVar | 2.041 | 0.946 | – | 4.398 | 0.732 | – |
+| ETKF | 3.072 | 0.878 | 0.747 | 4.521 | 0.720 | 0.494 |
+| EnKF | 2.922 | 0.889 | 0.759 | 4.511 | 0.721 | 0.516 |
+| ETKS | 2.941 | 0.886 | 0.797 | 3.585 | 0.820 | 0.573 |
+| **B: generative / diffusion** | | | | | | |
 | D-Unet | 1.345 | 0.976 | – | 1.352 | 0.976 | – |
-| CFM | 1.246 | 0.979 | <u>0.894</u> | 1.263 | 0.979 | 0.898 |
-| SDA2 | 1.264 | 0.979 | 0.892 | 3.599 | 0.831 | 0.680 |
-| ICTM | 1.178 | 0.981 | 0.892 | 2.756 | 0.901 | 0.772 |
-| D-Unet+SDA2 | 1.109 | 0.984 | 0.906 | 1.427 | 0.972 | <u>0.849</u> |
-
-| Method | S0 RMSE | S0 EV | S0 CRPSS | S1 RMSE | S1 EV | S1 CRPSS |
-|---|---|---|---|---|---|---|
+| CFM | 1.246 | 0.979 | **0.894** | 1.263 | 0.979 | **0.898** |
+| SDA2 | 4.244 | 0.766 | 0.608 | 4.247 | 0.765 | 0.611 |
+| ICTM | 3.662 | 0.823 | 0.674 | 3.806 | 0.809 | 0.667 |
+| D-Unet+SDA2 | 1.376 | 0.975 | <u>0.863</u> | 1.416 | 0.974 | <u>0.865</u> |
+| D-Unet+ICTM | 1.641 | 0.963 | 0.812 | 1.689 | 0.961 | 0.813 |
+| **C: unrolled / learned solver** | | | | | | |
 | MM-Net | 1.484 | 0.971 | – | 1.533 | 0.969 | – |
-| MM-Net-Phys | 1.399 | 0.974 | – | 1.439 | 0.973 | – |
-| Unrolling | 1.184 | 0.981 | – | <u>1.187</u> | <u>0.981</u> | – |
-| Unrolling-Phys | <u>1.151</u> | <u>0.982</u> | – | 1.107 | 0.984 | – |
-| FDV1 | 1.399 | 0.974 | – | 1.390 | 0.974 | – |
-| FDV2 (ongoing) | – | – | – | – | – | – |
+| MM-Net-Phys | 1.343 | 0.976 | – | 1.284 | 0.978 | – |
+| MM-Net-PhysGrad | 1.399 | 0.974 | – | 1.439 | 0.973 | – |
+| Unrolling | 1.184 | <u>0.981</u> | – | 1.187 | 0.981 | – |
+| Unrolling-Phys | <u>1.160</u> | **0.982** | – | 1.126 | <u>0.983</u> | – |
+| Unrolling-PhysGrad | **1.151** | **0.982** | – | 1.107 | **0.984** | – |
+| FDV1 | 1.163 | **0.982** | – | <u>1.084</u> | **0.984** | – |
+| FDV2 | 1.181 | <u>0.981</u> | – | 1.122 | <u>0.983</u> | – |
+| FDV2-Phys | <u>1.160</u> | **0.982** | – | 1.113 | **0.984** | – |
+| FDV2-PhysGrad | 1.171 | **0.982** | – | **1.083** | **0.984** | – |
+
+Bold is the best value and underline the second best in each column (ties share the mark). CRPSS exists only for ensemble methods. Test set: 200 windows per case, 6 observations per window. SDA2 and ICTM (and the D-Unet hybrids) use the unconditional prior: no forcing and no parameters, so S1 does not corrupt their inputs.
 
 
 ## Running te code

@@ -1,7 +1,6 @@
 # @package _global_
-# MM-Net with the physical L63 model as prior: Phi(x)_t = RK4_dt(x_{t-1}) with nominal sigma/rho/beta, in physical units
-# (z-score stats from experiments/l63_norm_stats.pt). UNet curvature with no HVP bound and no clamp (p = exp(.) > 0, fixed step 1.0).
-# 6 obs/window: test RMSE S0 1.594 / S1 1.526 (L63B50_mmnet_phys). The learned-prior counterpart is mmnet.yaml.
+# MM-Net with the physical L63 prior in the cost J (as mmnet_physgrad.yaml); additionally the UNet curvature network receives the
+# physics residual x - Phi(x) next to grad J (Phi = RK4 one-step, nominal sigma/rho/beta, physical units).
 defaults:
   - /l63_models/base
   - _self_
@@ -14,6 +13,7 @@ model:
     phys_params: [10.0, 28.0, 2.6666667]
     phys_substeps: 1
     learn_phys_params: false
+    phys_residual_input: true
     hidden_channels: 32
     n_iter: 10
     curvature: unet_free

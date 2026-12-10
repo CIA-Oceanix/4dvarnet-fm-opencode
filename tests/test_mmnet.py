@@ -332,7 +332,7 @@ def test_l63_prior_analytic_bound_keeps_cost_monotone():
     assert all(torch.all(b <= a + 1e-4) for a, b in zip(costs[:-1], costs[1:]))
 
 
-def test_unrolling_phys_prior_runs_and_trains():
+def test_unrolling_physgrad_prior_runs_and_trains():
     from models.unrolling import UnrollingNet
     model = UnrollingNet(hidden_channels=(8, 16), n_iter=2, prior="l63", norm_mean=torch.zeros(3), norm_std=torch.ones(3))
     batch = _Batch()
@@ -342,3 +342,24 @@ def test_unrolling_phys_prior_runs_and_trains():
     assert all(p.grad is not None for p in model.nets[0].parameters())
     with torch.no_grad():
         assert model.eval()(batch).shape == (2, 40, 3)
+
+
+def test_unrolling_phys_residual_input_runs_and_trains():
+    from models.unrolling import UnrollingNet
+    model = UnrollingNet(hidden_channels=(8, 16), n_iter=2, prior="l63", phys_input="residual",
+                         norm_mean=torch.zeros(3), norm_std=torch.ones(3))
+    batch = _Batch()
+    out = model(batch)
+    assert out.shape == (2, 40, 3) and torch.isfinite(out).all()
+    model.compute_loss(batch).backward()
+    assert all(p.grad is not None for p in model.nets[0].parameters())
+
+
+def test_mmnet_phys_residual_curvature_input_runs_and_trains():
+    model = MMNet(prior="l63", curvature="unet_free", n_iter=2, unet_channels=(8, 16), step=1.0,
+                  phys_residual_input=True, norm_mean=torch.zeros(3), norm_std=torch.ones(3))
+    batch = _Batch()
+    out = model(batch)
+    assert out.shape == (2, 40, 3) and torch.isfinite(out).all()
+    model.compute_loss(batch).backward()
+    assert all(p.grad is not None for p in model.curv_net.parameters())

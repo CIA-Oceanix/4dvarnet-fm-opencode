@@ -366,9 +366,10 @@ class MonaiConditionalPriorCFM(ConditionalPriorCFM):
 
     def __init__(self, state_dim=3, param_dim=8, hidden_channels=None, time_emb_dim=64,
                  N_outer=10, sigma_prior=0.5, dropout=0.1,
-                 num_res_blocks=2, norm_num_groups=32):
+                 num_res_blocks=2, norm_num_groups=32, use_forcing=True):
         nn.Module.__init__(self)
         self.param_dim = param_dim
+        self.use_forcing = use_forcing
         self.unet = MonaiUNet1D(
             state_dim=state_dim,
             obs_dim=1 + param_dim,

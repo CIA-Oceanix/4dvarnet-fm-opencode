@@ -40,15 +40,20 @@ EXP_DIR = os.path.join(BASE, "experiments")
 def make_experiment_dataloaders(datasets, batch_size=32, train_mix="cs1+cs2",
                                 num_workers=4, randomize_params=False, param_noise=0.2,
                                 base_cfg=None, num_train_windows=1000,
-                                data_setup="legacy", with_params=False, norm_stats=None, train_shift_max=0):
+                                data_setup="legacy", with_params=False, norm_stats=None, train_shift_max=0,
+                                cond_bias_prob=0.0, cond_bias_forcing=True):
     kw = dict(batch_size=batch_size, collate_fn=make_collate_fm(norm_stats),
               num_workers=num_workers, pin_memory=True)
     if data_setup == "s0_s1":
         obs_cfg = {"obs_interval": base_cfg.obs_interval, "R_var": base_cfg.R_var} if base_cfg else {}
         shift_cfg = {"shift_max": train_shift_max, "window_steps": base_cfg.num_steps} if train_shift_max else {}
+        cond_cfg = {}
+        if cond_bias_prob > 0:
+            cond_cfg = {"cond_bias": {"prob": cond_bias_prob, "bias_max": 0.2, "forcing": cond_bias_forcing, "dt": base_cfg.dt,
+                                      "tau_eta": base_cfg.tau_eta, "sigma_eta": base_cfg.sigma_eta}}
         return {
-            "train": DataLoader(FlowMatchingDataset(datasets["train"], with_params=True, **obs_cfg, **shift_cfg), shuffle=True, **kw),
-            "val": DataLoader(FlowMatchingDataset(datasets["val"], with_params=True, **obs_cfg), shuffle=False, **kw),
+            "train": DataLoader(FlowMatchingDataset(datasets["train"], with_params=True, **obs_cfg, **shift_cfg, **cond_cfg), shuffle=True, **kw),
+            "val": DataLoader(FlowMatchingDataset(datasets["val"], with_params=True, cond_bias_seeded=True, **obs_cfg, **cond_cfg), shuffle=False, **kw),
         }
     if randomize_params and base_cfg is not None:
         train_cs1 = RandomParamLorenz63Dataset(
@@ -191,6 +196,7 @@ def model_factory(cfg: DictConfig, device: torch.device):
             phys_params=tuple(mm.get("phys_params", (10.0, 28.0, 8 / 3))),
             phys_substeps=mm.get("phys_substeps", 1),
             learn_phys_params=mm.get("learn_phys_params", False),
+            phys_residual_input=mm.get("phys_residual_input", False),
             norm_mean=norm_mean,
             norm_std=norm_std,
             state_dim=cfg.model.state_dim,
@@ -236,6 +242,7 @@ def model_factory(cfg: DictConfig, device: torch.device):
             phys_params=tuple(fv.get("phys_params", (10.0, 28.0, 8 / 3))),
             phys_substeps=fv.get("phys_substeps", 1),
             learn_phys_params=fv.get("learn_phys_params", False),
+            phys_input=fv.get("phys_input", "grad"),
             norm_mean=v0_mean,
             norm_std=v0_std,
             state_dim=cfg.model.state_dim,
@@ -473,6 +480,7 @@ def model_factory(cfg: DictConfig, device: torch.device):
             dropout=sp.dropout,
             num_res_blocks=sp.get("num_res_blocks", 2),
             norm_num_groups=sp.get("norm_num_groups", 32),
+            use_forcing=sp.get("use_forcing", True),
         )
     elif model_type == "fourdvarnet":
         from models.fourdvarnet import FourDVarNetSolver
@@ -494,6 +502,12 @@ def model_factory(cfg: DictConfig, device: torch.device):
                 fY_idx = [fNO + k * fJ + j for k in range(fNO) for j in range(fobs_j)]
                 model_obs_var_indices = tuple(fX_idx + fY_idx)
             true_dynamics_dt = fdc.dt
+        fdv_norm_mean = fdv_norm_std = None
+        if fdv.update_input in ("phys+mask+state", "physgrad+mask+state") and cfg.get("data", {}).get("normalize", False):
+            from data.normalization import ensure_l63_norm_stats, load_norm_stats
+            fdv_stats = load_norm_stats(ensure_l63_norm_stats(
+                cfg.data, cfg.data.get("norm_stats_path", os.path.join(EXP_DIR, "l63_norm_stats.pt"))))
+            fdv_norm_mean, fdv_norm_std = fdv_stats["mean"], fdv_stats["std"]
         model = FourDVarNetSolver(
             state_dim=cfg.model.state_dim,
             hidden_channels=fdv.hidden_channels,
@@ -522,6 +536,11 @@ def model_factory(cfg: DictConfig, device: torch.device):
             detach_var_cost_grad=fdv.get("detach_var_cost_grad", False),
             zero_prior_input=fdv.get("zero_prior_input", False),
             aux_detach_x_final=fdv.get("aux_detach_x_final", False),
+            phys_params=tuple(fdv.get("phys_params", (10.0, 28.0, 8 / 3))),
+            phys_dt=fdv.get("phys_dt", 0.01),
+            phys_substeps=fdv.get("phys_substeps", 1),
+            norm_mean=fdv_norm_mean,
+            norm_std=fdv_norm_std,
             update_head=fdv.get("update_head", "direct"),
             freeze_prior_in_solver=fdv.get("freeze_prior_in_solver", False),
             prior_solver_grad_scale=fdv.get("prior_solver_grad_scale", 1.0),
@@ -994,6 +1013,8 @@ def main(cfg: DictConfig):
             data_setup=data_setup,
             with_params=(model_type in ("joint_cfm", "joint_cfm_coupled", "joint_direct_unet")),
             train_shift_max=dc.get("train_shift_max", 0),
+            cond_bias_prob=dc.get("cond_bias_prob", 0.0),
+            cond_bias_forcing=dc.get("cond_bias_forcing", True),
         )
 
     print(f"  Train: {len(loaders['train'].dataset)}, Val: {len(loaders['val'].dataset)}")

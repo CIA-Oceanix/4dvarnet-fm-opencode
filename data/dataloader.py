@@ -82,8 +82,11 @@ class FlowMatchingDataset(Dataset):
                  obs_var_indices=None, use_biased_params: bool = False,
                  resample_bias_draws: bool = False, bias_max: float = 0.2,
                  noisy_da_bias: bool = False, noisy_da_max: float = 1.5,
-                 with_true_forcing: bool = False, shift_max: int = 0, window_steps: int = 0):
+                 with_true_forcing: bool = False, shift_max: int = 0, window_steps: int = 0,
+                 cond_bias: dict | None = None, cond_bias_seeded: bool = False):
         self.source = lorenz_dataset
+        self.cond_bias = cond_bias
+        self.cond_bias_seeded = cond_bias_seeded
         self.shift_max = shift_max
         self.window_steps = window_steps
         self.T_max = T_max
@@ -136,6 +139,28 @@ class FlowMatchingDataset(Dataset):
             return _l96_true_param_vector(w)
         return tuple(w.get(f"true_{n}", w.get(n, 1.0 if n == "c1" else 0.0)) for n in self.param_names)
 
+    def _bias_conditioning(self, w, idx):
+        from data.lorenz63 import generate_corrupted_forcing
+        cb = self.cond_bias
+        gen = torch.Generator().manual_seed(idx) if self.cond_bias_seeded else None
+        draws = torch.rand(4, generator=gen)
+        if float(draws[0]) >= cb["prob"]:
+            return w
+        param_bias = float(draws[1]) * cb["bias_max"]
+        forcing_bias = float(draws[2]) * cb["bias_max"]
+        seed = int(draws[3] * (2 ** 31 - 1))
+        steps = w["true_state"].shape[0]
+        biased = {**w,
+                  "sigma": w["true_sigma"] * (1.0 - param_bias),
+                  "rho": w["true_rho"] * (1.0 - param_bias),
+                  "beta": w["true_beta"] * (1.0 + param_bias),
+                  "c1": w["true_c1"] * (1.0 - param_bias)}
+        if cb.get("forcing", True):
+            biased["forcing_corrupted"] = generate_corrupted_forcing(
+                w["forcing_true"], w["true_state"][:, 0], steps, cb["dt"], cb["tau_eta"], cb["sigma_eta"],
+                seed, state_bias=forcing_bias)
+        return biased
+
     def __getitem__(self, idx):
         from data.lorenz63 import generate_observations
         w = self.source[idx]
@@ -147,6 +172,8 @@ class FlowMatchingDataset(Dataset):
                  "forcing_true": w["forcing_true"][delta:stop]}
             w["obs"], w["obs_mask"] = generate_observations(
                 w["true_state"], self.obs_interval, self.R_var, int(torch.randint(0, 2 ** 31 - 1, (1,))))
+        if self.cond_bias is not None:
+            w = self._bias_conditioning(w, idx)
         if "obs" not in w or "obs_mask" not in w:
             obs_seed = w.get("obs_seed", self.obs_interval + idx)
             obs, obs_mask = generate_observations(

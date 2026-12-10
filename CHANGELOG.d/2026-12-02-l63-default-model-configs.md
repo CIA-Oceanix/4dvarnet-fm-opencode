@@ -7,4 +7,4 @@
 
 **Update:** `base.yaml` sets `training.seed: 42` (model init, batch order, MM-Net power-iteration vectors); runs get an `_seed42` suffix in the experiment id. Seeded runs matched to ~1e-6 in weights and identical test RMSE on one GPU; unseeded runs diverged.
 
-**Update:** added `mmnet_phys.yaml` and `unrolling_phys.yaml` (physical L63 prior: RK4 one-step residual with nominal sigma/rho/beta) next to the learned/no-physical-model `mmnet.yaml` and `unrolling.yaml`. Both resolve identically to `L63B50_mmnet_phys` / `L63B50_unrolling_phys` apart from `experiment_id` and the seed.
+**Update:** added `mmnet_physgrad.yaml` and `unrolling_physgrad.yaml` (physical L63 prior: RK4 one-step residual with nominal sigma/rho/beta) next to the learned/no-physical-model `mmnet.yaml` and `unrolling.yaml`. Both resolve identically to `L63B50_mmnet_physgrad` / `L63B50_unrolling_physgrad` apart from `experiment_id` and the seed.

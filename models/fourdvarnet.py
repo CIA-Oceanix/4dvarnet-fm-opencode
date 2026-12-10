@@ -143,7 +143,12 @@ def _build_backbone_unet(unet_backbone, *, state_dim, hidden_channels, time_emb_
 _IMPLEMENTED_UPDATE_INPUTS = ("obs+state", "resid+state", "resid+mask+state",
                               "residnorm+mask+state", "obs-only", "grad-only", "grad+state",
                               "subgrad+state", "subgrad+mask+state", "gradsplit+state", "subgrad+state+xtau",
-                              "subgrad+state+trueprior", "subgrad+trueprior")
+                              "subgrad+state+trueprior", "subgrad+trueprior",
+                              "phys+mask+state", "physgrad+mask+state")
+# Lorenz-63 only: the prior is the known RK4 one-step model (models.mmnet.L63Prior, no trainable parameters) instead of a
+# learned prior_unet; "phys+mask+state" feeds the residual x - Phi(x), "physgrad+mask+state" the autograd gradient of
+# 0.5*||x - Phi(x)||^2.
+_PHYS_MODES = ("phys+mask+state", "physgrad+mask+state")
 
 # Modes needing a real torch.autograd.grad call each iteration.
 _AUTOGRAD_MODES = ("grad-only", "grad+state", "gradsplit+state")
@@ -168,6 +173,8 @@ _UPDATE_INPUT_CHANNEL_MULTIPLIER = {
     "subgrad+state+xtau": 4,
     "subgrad+state+trueprior": 3,
     "subgrad+trueprior": 2,
+    "phys+mask+state": 4,
+    "physgrad+mask+state": 4,
 }
 # "subgrad+state+xtau" needs an outer flow-time conditioning value (x_tau,
 # beta_tau) that only exists for FourDVarNetPredictStateCFM's CFM
@@ -493,13 +500,21 @@ def _normalize_channels(t, cache=None, key=None, clip_range=50.0):
     return _soft_clip(t / norm, clip_range)
 
 
+def _phys_grad(phys_prior, x):
+    keep = torch.is_grad_enabled() and x.requires_grad
+    with torch.enable_grad():
+        xr = x if keep else x.detach().requires_grad_(True)
+        (g,) = torch.autograd.grad(0.5 * ((xr - phys_prior(xr)) ** 2).sum(), xr, create_graph=keep)
+    return g if keep else g.detach()
+
+
 def _build_update_input(update_input, x, obs_clean, obs_mask, tau,
                          prior_unet=None, R_var=0.5, obs_weight=1.0, prior_weight=1.0,
                          grad_norm_cache=None, clip_range=50.0, gradsplit_prior_scale=1.0,
                          prior_residual=False, detach_var_cost_grad=False,
                          x_tau=None, beta_tau=None,
                          prior_ode_forcing=None, prior_ode_params=None, true_dynamics=None,
-                         zero_prior_input=False, prior_solver_grad_scale=1.0):
+                         zero_prior_input=False, prior_solver_grad_scale=1.0, phys_prior=None):
     """Returns the tensor fed to the main per-iteration update UNet.
 
     "grad-only"/"grad+state" compute a real autograd gradient of
@@ -684,6 +699,14 @@ def _build_update_input(update_input, x, obs_clean, obs_mask, tau,
         n_obs = mask.sum(dim=(1, 2), keepdim=True).clamp_min(1.0)
         rms = ((resid ** 2).sum(dim=(1, 2), keepdim=True) / n_obs).sqrt().clamp_min(1e-4).detach()
         return torch.cat([x, resid / rms, mask, torch.log(rms).expand_as(x)], dim=-1)
+    if update_input in _PHYS_MODES:
+        assert phys_prior is not None, f"{update_input} requires the physical prior (L63Prior)"
+        mask = obs_mask.expand_as(x).to(x.dtype)
+        if update_input == "phys+mask+state":
+            g_phys = x - phys_prior(x)
+        else:
+            g_phys = _phys_grad(phys_prior, x)
+        return torch.cat([(obs_clean - x) * mask, g_phys, x, mask], dim=-1)
     if update_input == "subgrad+mask+state":
         # "subgrad+state" plus the observation mask as an explicit channel block
         # (same change as "resid+state" -> "resid+mask+state").
@@ -744,7 +767,7 @@ def _solver_iteration(unet, update_input, x, obs_clean, obs_mask, tau_k, prior_t
                        clip_range=50.0, gradsplit_prior_scale=1.0, prior_residual=False,
                        detach_var_cost_grad=False, x_tau=None, beta_tau=None,
                        prior_ode_forcing=None, prior_ode_params=None, true_dynamics=None,
-                       zero_prior_input=False, prior_solver_grad_scale=1.0):
+                       zero_prior_input=False, prior_solver_grad_scale=1.0, phys_prior=None):
     """One unrolled solver step -- build the per-iteration update-UNet input
     (``_build_update_input``) then run the main solver UNet -- factored out
     of ``FourDVarNetSolver.forward``/``FourDVarNetPredictStateCFM.forward``
@@ -797,7 +820,8 @@ def _solver_iteration(unet, update_input, x, obs_clean, obs_mask, tau_k, prior_t
                                prior_ode_params=prior_ode_params,
                                true_dynamics=true_dynamics,
                                zero_prior_input=zero_prior_input,
-                               prior_solver_grad_scale=prior_solver_grad_scale).transpose(1, 2)
+                               prior_solver_grad_scale=prior_solver_grad_scale,
+                               phys_prior=phys_prior).transpose(1, 2)
     return unet(inp, tau=tau_k).transpose(1, 2)
 
 
@@ -913,9 +937,19 @@ class FourDVarNetSolver(nn.Module):
                  true_dynamics_h=1.0,
                  true_dynamics_coupling_exponent=1.6,
                  loss_type="mse",
-                 var_cost_Q_var=0.05):
+                 var_cost_Q_var=0.05,
+                 phys_params=(10.0, 28.0, 8 / 3),
+                 phys_dt=0.01,
+                 phys_substeps=1,
+                 norm_mean=None,
+                 norm_std=None):
         super().__init__()
         _validate_update_input(update_input)
+        self.phys_prior = None
+        if update_input in _PHYS_MODES:
+            from models.mmnet import L63Prior
+            self.phys_prior = L63Prior(state_dim, phys_dt, *phys_params, substeps=phys_substeps,
+                                       mean=norm_mean, std=norm_std)
         if loss_type not in ("mse", "var_cost"):
             raise ValueError(f"Unknown loss_type={loss_type!r}; expected 'mse' or 'var_cost'")
         if loss_type == "var_cost" and update_input not in _FULL_STATE_UPDATE_INPUTS:
@@ -1387,6 +1421,7 @@ class FourDVarNetSolver(nn.Module):
             prior_ode_forcing=prior_ode_forcing, prior_ode_params=prior_ode_params,
             true_dynamics=self.true_dynamics, zero_prior_input=self.zero_prior_input,
             prior_solver_grad_scale=self.prior_solver_grad_scale,
+            phys_prior=self.phys_prior,
             use_reentrant=False,
         )
         if self.update_head == "gain":

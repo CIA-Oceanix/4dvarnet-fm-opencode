@@ -1,7 +1,7 @@
 # @package _global_
-# Unrolling (no physical model; physical-prior variant: unrolling_phys.yaml): x <- x - step * UNet(x, y), 10 shared-weight iterations from x = 0, loss MSE(x_K, truth).
+# Unrolling (no physical model; physical-prior variant: unrolling_physgrad.yaml): x <- x - step * UNet(x, y), 10 shared-weight iterations from x = 0, loss MSE(x_K, truth).
 # Best variant at 6 obs/window: plain (no physical prior) test RMSE S0 1.252 / S1 1.259 (L63B50_unrolling); the physical-prior
-# variant (L63B50_unrolling_phys, 1.255 / 1.258) is no better.
+# variant (L63B50_unrolling_physgrad, 1.255 / 1.258) is no better.
 defaults:
   - /l63_models/base
   - _self_

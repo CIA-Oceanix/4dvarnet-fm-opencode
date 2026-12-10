@@ -18,7 +18,8 @@ def hutchinson_trace_term(v: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
 
 
 def ictm_sample(model, batch, lam: float, lr: float = 1e-2, n_steps: int = 100, n_iter: int = 1,
-                n_members: int = 1, use_trace: bool = True, optimizer: str = "adam"):
+                n_members: int = 1, use_trace: bool = True, optimizer: str = "adam",
+                mean_estimate=None, tau0: float = 0.0):
     """Iterative Corrupted Trajectory Matching (Algorithm 1, Zhang et al. 2024) for the linear inverse
     problem y = A x + noise, with A the temporal observation mask of ``batch`` and an unconditional flow
     prior ``model`` (``model.forward(x, batch, tau)`` is the velocity, ``model.sigma_prior`` the std of x0).
@@ -27,6 +28,10 @@ def ictm_sample(model, batch, lam: float, lr: float = 1e-2, n_steps: int = 100, 
     ``lr``) on  lam*||A(x_t + dt*v(x_t,t)) - y_{t+dt}||^2 - log p(x_t) + tr(dv/dx)*dt,  where
     y_s = s*y + (1-s)*A(x_0) is the corrupted auxiliary path and grad(-log p(x_t)) comes from the velocity
     through Tweedie's formula (``flow_score``, no second derivative of the score is needed).
+
+    ``mean_estimate``/``tau0`` warm-start the trajectory at ``tau0`` from
+    ``(1 - tau0) * noise + tau0 * mean_estimate`` (SDEdit-style, as in ``sda_guided_sample``); ``tau0`` is
+    snapped to the Euler grid and the loop runs only from there to 1.
 
     Returns ``(x_1, n_forward)`` with ``x_1`` of shape (B, T, D) for one member, else (B, T, D, n_members).
     """
@@ -45,8 +50,12 @@ def ictm_sample(model, batch, lam: float, lr: float = 1e-2, n_steps: int = 100, 
         x0 = torch.randn(B, T, model.state_dim, device=device) * sigma_prior
         a_x0 = x0.detach()
         x = x0.clone()
+        k0 = 0
+        if mean_estimate is not None and tau0 > 0:
+            k0 = int(round(tau0 * n_steps))
+            x = (1.0 - k0 * dt) * x0 + k0 * dt * mean_estimate.detach()
         n_forward = 0
-        for k in range(n_steps):
+        for k in range(k0, n_steps):
             t = k * dt
             tau = torch.full((B,), t, device=device)
             y_next = (t + dt) * y_clean + (1.0 - (t + dt)) * a_x0

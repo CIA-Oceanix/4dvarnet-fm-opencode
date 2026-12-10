@@ -1,7 +1,7 @@
 # @package _global_
 # FDV2 (L96 unrolled solver, latest recipe) on L63: update_input=subgrad+mask+state, input [(y-x)*m, x-Phi(x), x, m],
 # Phi learned as a prior (aux 0.01, x_final detached), frozen inside the solver loss and trained at 0.1x the solver LR.
-# Same recipe as L96B_fdvsubgradmask_monaiM_aux01det_frozen_philr01 scaled to the L63 UNet size.
+# Same recipe as L96B_fdvsubgradmask_monaiM_aux01det_frozen_philr01 scaled to the L63 UNet size, with exactly the UNet of Unrolling (1 res block, 8 norm groups, no dropout; with 2 res blocks / 32 groups / dropout 0.1 FDV1 reached RMSE 1.40 vs 1.24 at 300 epochs).
 defaults:
   - /l63_models/base
   - _self_
@@ -12,7 +12,7 @@ model:
     hidden_channels: [32, 64, 128]
     time_emb_dim: 64
     N_outer: 10
-    dropout: 0.1
+    dropout: 0.0
     update_input: subgrad+mask+state
     clip_range: 50.0
     init_state_var: 0.1
@@ -20,8 +20,8 @@ model:
     aux_detach_x_final: true
     freeze_prior_in_solver: true
     unet_backbone: monai
-    monai_norm_num_groups: 32
-    monai_num_res_blocks: 2
+    monai_norm_num_groups: 8
+    monai_num_res_blocks: 1
 training:
   stage1:
     prior_unet_lr_scale: 0.1

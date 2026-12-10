@@ -1,5 +1,5 @@
 # @package _global_
-# MM-Net (learned conv prior, no physical model; physical-prior variant: mmnet_phys.yaml): unrolled MM solver, MSE data term, learned conv prior Phi, UNet curvature head with p projected on [p_min, ubar]
+# MM-Net (learned conv prior, no physical model; physical-prior variant: mmnet_physgrad.yaml): unrolled MM solver, MSE data term, learned conv prior Phi, UNet curvature head with p projected on [p_min, ubar]
 # (differentiable HVP bound), gamma = 1.8. Best variant at 6 obs/window: UNet curvature, test RMSE S0 1.533 / S1 1.546
 # (L63B50_mmnet_unet); LSTM curvature 2.268 / 2.236, UNet no-bound 1.600 / 1.546, physical prior 1.594 / 1.526, backtracking 8.96.
 defaults:

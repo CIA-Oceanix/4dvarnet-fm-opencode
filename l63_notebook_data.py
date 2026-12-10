@@ -18,8 +18,8 @@ OBS_INTERVAL = int(os.environ.get("L63_OBS_INTERVAL", 50))
 NUM_WINDOWS = 200
 EXP = os.path.join(BASE, "experiments")
 PREFIX = "L63B" if OBS_INTERVAL == 10 else f"L63B{OBS_INTERVAL}"
-NEURAL_OTHERS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "ICTM", "MM-Net", "MM-Net-UNet", "MM-Net-LSTM-nobound",
-                 "MM-Net-UNet-nobound", "MM-Net-UNet-backtrack", "MM-Net-Phys", "Unrolling", "Unrolling-Phys", "FDV1", "FDV2")
+NEURAL_OTHERS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "ICTM", "D-Unet+ICTM", "MM-Net", "MM-Net-UNet", "MM-Net-LSTM-nobound",
+                 "MM-Net-UNet-nobound", "MM-Net-UNet-backtrack", "MM-Net-Phys", "MM-Net-PhysGrad", "Unrolling", "Unrolling-Phys", "Unrolling-PhysGrad", "FDV1", "FDV2", "FDV2-Phys", "FDV2-PhysGrad")
 HYPER_KEYS = ("gw", "tau0", "lam", "lr")
 VARIANT = os.environ.get("L63_VARIANT", "shift300") or None
 RUN_ROOT = os.environ.get("L63_RUN_ROOT", f"experiments/l63_{VARIANT}_all" if VARIANT else "experiments/l63_default") or None
@@ -95,7 +95,7 @@ def compute_part(case, name, procs=16, batch_size=50, seed=0):
         stats = load_norm_stats(NORM_STATS)
         ckpts = checkpoints(PREFIX, RUN_ROOT, RUN_SUFFIX, variant=VARIANT)
         models = {k: load_model(ckpts[k][0], ckpts[k][1], device=device)[0] for k in NEEDS[name]}
-        n_members = ICTM_TEST_MEMBERS if name == "ICTM" else 1 if name == "D-Unet" or name in SINGLE_PASS else 30
+        n_members = ICTM_TEST_MEMBERS if name in ("ICTM", "D-Unet+ICTM") else 1 if name == "D-Unet" or name in SINGLE_PASS else 30
         traj = run_neural(name, models, ds, device, stats, n_members, batch_size, seed=seed, **hp)["traj"]
     elif name == "MM-Net":
         stats = load_norm_stats(NORM_STATS)

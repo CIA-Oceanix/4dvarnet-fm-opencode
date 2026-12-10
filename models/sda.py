@@ -118,6 +118,8 @@ class ConditionalPriorCFM(nn.Module):
     def _cond(self, batch):
         B, T = batch.forcing.shape
         cond = batch.forcing.unsqueeze(-1)
+        if not getattr(self, "use_forcing", True):
+            cond = torch.zeros_like(cond)
         if self.param_dim > 0:
             params_t = batch.params.unsqueeze(1).expand(B, T, self.param_dim)
             cond = torch.cat([cond, params_t], dim=-1)

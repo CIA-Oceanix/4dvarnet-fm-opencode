@@ -11,9 +11,10 @@ class UnrollingNet(nn.Module):
                  use_mask: bool = False, share_weights: bool = True, init: str = "zeros",
                  prior: str = "none", prior_weight: float = 1.0, dt: float = 0.01,
                  phys_params=(10.0, 28.0, 8 / 3), phys_substeps: int = 1, learn_phys_params: bool = False,
-                 norm_mean=None, norm_std=None):
+                 norm_mean=None, norm_std=None, phys_input: str = "grad"):
         super().__init__()
         assert prior in ("none", "l63")
+        assert phys_input in ("grad", "residual")
         assert init in ("zeros", "obs")
         self.state_dim = state_dim
         self.n_iter = n_iter
@@ -22,6 +23,7 @@ class UnrollingNet(nn.Module):
         self.init = init
         self.prior = prior
         self.prior_weight = prior_weight
+        self.phys_input = phys_input
         self.phys = None
         if prior == "l63":
             from models.mmnet import L63Prior
@@ -53,7 +55,8 @@ class UnrollingNet(nn.Module):
             net = self.nets[k % len(self.nets)]
             c = cond
             if self.phys is not None:
-                c = torch.cat([cond, self._prior_grad(x).transpose(1, 2)], dim=1)
+                extra = self._prior_grad(x) if self.phys_input == "grad" else x - self.phys(x)
+                c = torch.cat([cond, extra.transpose(1, 2)], dim=1)
             x = x - self.step * net(x.transpose(1, 2), obs=c).transpose(1, 2)
         return x
 

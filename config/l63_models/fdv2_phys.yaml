@@ -1,0 +1,25 @@
+# @package _global_
+# FDV with the physical L63 model: the update UNet input is [(y-x)*m, P, x, m] with P = residual x - Phi_phys(x), Phi_phys the RK4
+# one-step L63 model (nominal sigma/rho/beta, physical units, no trainable parameters, no learned prior, no aux loss).
+# UNet of Unrolling (1 res block, 8 norm groups, no dropout), step 1/N, noisy start. Without the physical model: fdv1.yaml.
+defaults:
+  - /l63_models/base
+  - _self_
+experiment_id: L63_fdv2_phys
+model:
+  model_type: fourdvarnet
+  fdv:
+    hidden_channels: [32, 64, 128]
+    time_emb_dim: 64
+    N_outer: 10
+    dropout: 0.0
+    update_input: phys+mask+state
+    clip_range: 50.0
+    init_state_var: 0.1
+    aux_var_cost_weight: 0.0
+    unet_backbone: monai
+    monai_norm_num_groups: 8
+    monai_num_res_blocks: 1
+    phys_params: [10.0, 28.0, 2.6666667]
+    phys_dt: 0.01
+    phys_substeps: 1

@@ -1,0 +1,17 @@
+# @package _global_
+# Ablation: FDV1 (L96 FourDVarNetSolver, update_input obs+state, step 1/N, noisy start) with the exact UNet of Unrolling
+# (hidden [32,64,128], 1 res block, 8 norm groups, no dropout), 300 epochs, shift300. Compare: Unrolling step 0.1 / 300 epochs.
+defaults:
+  - /l63_models/fdv1
+  - _self_
+experiment_id: L63B50_fdv1_unrollunet_e300
+training:
+  stage1: {epochs: 300}
+model:
+  fdv:
+    dropout: 0.0
+    monai_num_res_blocks: 1
+    monai_norm_num_groups: 8
+data:
+  train_shift_max: 300
+  gen_procs: 16

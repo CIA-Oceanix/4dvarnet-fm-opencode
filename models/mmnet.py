@@ -93,10 +93,10 @@ class LSTMCurvature(nn.Module):
 
 class UNetCurvature(nn.Module):
     def __init__(self, state_dim: int = 3, hidden_channels=(16, 32, 64), p_init: float = 1.0,
-                 num_res_blocks: int = 1, norm_num_groups: int = 8):
+                 num_res_blocks: int = 1, norm_num_groups: int = 8, extra_dim: int = 0):
         super().__init__()
         from models.monai_unet_adapter import MonaiUNet1D
-        self.net = MonaiUNet1D(state_dim=state_dim, obs_dim=state_dim, hidden_channels=list(hidden_channels),
+        self.net = MonaiUNet1D(state_dim=state_dim, obs_dim=state_dim + extra_dim, hidden_channels=list(hidden_channels),
                                num_res_blocks=num_res_blocks, norm_num_groups=norm_num_groups, use_obs=True,
                                dropout=0.0)
         self.log_p_init = math.log(p_init)
@@ -156,8 +156,10 @@ class MMNet(nn.Module):
                  grad_weight: float = 0.0, cost_scale: float = 0.5, backtrack: bool = False,
                  backtrack_beta: float = 0.5, armijo: float = 1e-4, max_backtracks: int = 8,
                  prior: str = "conv", dt: float = 0.01, phys_params=(10.0, 28.0, 8 / 3), phys_substeps: int = 1,
-                 learn_phys_params: bool = False, norm_mean=None, norm_std=None):
+                 learn_phys_params: bool = False, norm_mean=None, norm_std=None,
+                 phys_residual_input: bool = False):
         super().__init__()
+        assert not phys_residual_input or (prior == "l63" and curvature.startswith("unet"))
         assert curvature in CURVATURES and loss_type in LOSSES and bound_estimator in ("rayleigh", "hvnorm", "analytic")
         assert prior in ("conv", "l63")
         assert bound_estimator != "analytic" or loss_type == "mse"
@@ -183,6 +185,7 @@ class MMNet(nn.Module):
         self.backtrack_beta = backtrack_beta
         self.armijo = armijo
         self.max_backtracks = max_backtracks
+        self.phys_residual_input = phys_residual_input
         if prior == "l63":
             self.prior = L63Prior(state_dim, dt, *phys_params, substeps=phys_substeps,
                                   learn_params=learn_phys_params, mean=norm_mean, std=norm_std)
@@ -192,7 +195,8 @@ class MMNet(nn.Module):
         if curvature.startswith("lstm"):
             self.curv_net = LSTMCurvature(state_dim, lstm_hidden, p_init)
         elif curvature.startswith("unet"):
-            self.curv_net = UNetCurvature(state_dim, tuple(unet_channels), p_init)
+            self.curv_net = UNetCurvature(state_dim, tuple(unet_channels), p_init,
+                                         extra_dim=state_dim if phys_residual_input else 0)
         self.record_diag = False
         self.diag: dict = {}
 
@@ -244,7 +248,8 @@ class MMNet(nn.Module):
             return torch.ones_like(g), state
         if self.curvature == "bound":
             return bar.expand_as(g), state
-        p_tilde, state = self.curv_net(x, g, state)
+        g_in = torch.cat([g, x - self.prior(x)], dim=-1) if self.phys_residual_input else g
+        p_tilde, state = self.curv_net(x, g_in, state)
         if self.curvature == "unet_free":
             return p_tilde, state
         if self.curvature.endswith("_const"):

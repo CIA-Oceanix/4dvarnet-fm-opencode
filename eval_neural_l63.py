@@ -32,30 +32,35 @@ def checkpoints(prefix, ckpt_root=None, ckpt_suffix="", variant=None):
         def paths(m):
             d = os.path.join(EXP, f"L63B50_{m}_{variant}_seed42")
             return os.path.join(d, "checkpoints", "stage1_best.ckpt"), os.path.join(d, "resolved_config.yaml")
-    return {**variants, **{m: paths(m) for m in ("directunet", "vanillacfm", "sda2", "mmnet", "mmnet_unet", "mmnet_lstm_nobound", "mmnet_unet_nobound", "mmnet_unet_backtrack", "mmnet_phys", "unrolling_phys", "unrolling", "fdv1", "fdv2")}}
+    return {**variants, **{m: paths(m) for m in ("directunet", "vanillacfm", "sda2", "mmnet", "mmnet_unet", "mmnet_lstm_nobound", "mmnet_unet_nobound", "mmnet_unet_backtrack", "mmnet_phys", "mmnet_physgrad", "unrolling_phys", "unrolling_physgrad", "unrolling", "fdv1", "fdv2", "fdv2phys", "fdv2physgrad")}}
 
 
 NORM_STATS = os.path.join(EXP, "l63_norm_stats.pt")
 METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2", "MM-Net", "MM-Net-UNet", "Unrolling", "ICTM",
-           "MM-Net-LSTM-nobound", "MM-Net-UNet-nobound", "MM-Net-UNet-backtrack", "MM-Net-Phys", "Unrolling-Phys", "D-Unet-Interp", "D-Unet-Interp-Small", "D-Unet-Shift300", "FDV1", "FDV2")
+           "MM-Net-LSTM-nobound", "MM-Net-UNet-nobound", "MM-Net-UNet-backtrack", "MM-Net-Phys", "MM-Net-PhysGrad", "Unrolling-Phys", "Unrolling-PhysGrad", "D-Unet-Interp", "D-Unet-Interp-Small", "D-Unet-Shift300", "FDV1", "FDV2", "FDV2-Phys", "FDV2-PhysGrad",
+           "D-Unet+ICTM")
 DEFAULT_METHODS = ("D-Unet", "CFM", "SDA2", "D-Unet+SDA2")
 NEEDS = {"D-Unet": ("directunet",), "CFM": ("vanillacfm",), "SDA2": ("sda2",),
          "D-Unet+SDA2": ("directunet", "sda2"), "MM-Net": ("mmnet",), "MM-Net-UNet": ("mmnet_unet",),
          "Unrolling": ("unrolling",), "ICTM": ("sda2",),
          "MM-Net-LSTM-nobound": ("mmnet_lstm_nobound",), "MM-Net-UNet-nobound": ("mmnet_unet_nobound",),
-         "MM-Net-UNet-backtrack": ("mmnet_unet_backtrack",), "MM-Net-Phys": ("mmnet_phys",), "Unrolling-Phys": ("unrolling_phys",),
+         "MM-Net-UNet-backtrack": ("mmnet_unet_backtrack",), "MM-Net-PhysGrad": ("mmnet_physgrad",), "Unrolling-PhysGrad": ("unrolling_physgrad",),
+         "MM-Net-Phys": ("mmnet_phys",), "Unrolling-Phys": ("unrolling_phys",),
          "D-Unet-Interp": ("directunet_interp",), "D-Unet-Interp-Small": ("directunet_interp_small",),
          "D-Unet-Shift300": ("directunet_shift300",),
-         "FDV1": ("fdv1",), "FDV2": ("fdv2",)}
+         "FDV1": ("fdv1",), "FDV2": ("fdv2",), "FDV2-Phys": ("fdv2phys",), "FDV2-PhysGrad": ("fdv2physgrad",),
+         "D-Unet+ICTM": ("directunet", "sda2")}
 SINGLE_PASS = {"MM-Net": "mmnet", "MM-Net-UNet": "mmnet_unet", "Unrolling": "unrolling",
                "MM-Net-LSTM-nobound": "mmnet_lstm_nobound", "MM-Net-UNet-nobound": "mmnet_unet_nobound",
-               "MM-Net-UNet-backtrack": "mmnet_unet_backtrack", "MM-Net-Phys": "mmnet_phys", "Unrolling-Phys": "unrolling_phys",
+               "MM-Net-UNet-backtrack": "mmnet_unet_backtrack", "MM-Net-PhysGrad": "mmnet_physgrad", "Unrolling-PhysGrad": "unrolling_physgrad",
+               "MM-Net-Phys": "mmnet_phys", "Unrolling-Phys": "unrolling_phys",
                "D-Unet-Interp": "directunet_interp", "D-Unet-Interp-Small": "directunet_interp_small",
                "D-Unet-Shift300": "directunet_shift300",
-               "FDV1": "fdv1", "FDV2": "fdv2"}
+               "FDV1": "fdv1", "FDV2": "fdv2", "FDV2-Phys": "fdv2phys", "FDV2-PhysGrad": "fdv2physgrad"}
 GW_GRID = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 40.0]
 ICTM_LAM_GRID = [1e5, 1e6, 1e7]
 ICTM_LR_GRID = [1e-2, 3e-2, 1e-1]
+HYBRID_ICTM_LAM_GRID = [1e5, 1e6]
 ICTM_USE_TRACE = False
 ICTM_VAL_MEMBERS = 4
 ICTM_TEST_MEMBERS = 8
@@ -78,9 +83,11 @@ def make_batch(windows, device, stats):
 
 
 def sample(method, models, batch, n_members, gw=None, tau0=None, lam=None, lr=None):
-    if method == "ICTM":
+    if method in ("ICTM", "D-Unet+ICTM"):
+        with torch.no_grad():
+            mean_est = models["directunet"](batch) if method == "D-Unet+ICTM" else None
         x, _ = ictm_sample(models["sda2"], batch, lam=lam, lr=lr, n_steps=ICTM_STEPS, n_members=n_members,
-                          use_trace=ICTM_USE_TRACE)
+                          use_trace=ICTM_USE_TRACE, mean_estimate=mean_est, tau0=tau0 if tau0 is not None else 0.0)
         return x.unsqueeze(-1) if x.dim() == 3 else x
     with torch.no_grad():
         if method == "D-Unet":
@@ -132,6 +139,8 @@ def main():
                         "'mmnet_unet' maps to L63_mmnet")
     p.add_argument("--ckpt-suffix", default="_seed42")
     p.add_argument("--variant", default=None, help="load EXP/L63B50_<model>_<variant>_seed42 checkpoints (e.g. shift300)")
+    p.add_argument("--sda2-variant", default=None,
+                   help="load the sda2 prior from EXP/L63B50_sda2_<variant>_seed42 (e.g. condbias); other models unchanged")
     p.add_argument("--out", default=OUT_DIR)
     a = p.parse_args()
 
@@ -140,6 +149,9 @@ def main():
     needed = {k for m in a.methods for k in NEEDS[m]}
     ckpts = checkpoints(a.exp_prefix or ("L63B" if a.obs_interval == 10 else f"L63B{a.obs_interval}"),
                         a.ckpt_root, a.ckpt_suffix, a.variant)
+    if a.sda2_variant:
+        d = os.path.join(EXP, f"L63B50_sda2_{a.sda2_variant}_seed42")
+        ckpts["sda2"] = (os.path.join(d, "checkpoints", "stage1_best.ckpt"), os.path.join(d, "resolved_config.yaml"))
     models = {k: load_model(c, cfg, device=device)[0] for k, (c, cfg) in ckpts.items() if k in needed}
     print(f"loaded models: {sorted(models)}", flush=True)
     os.makedirs(a.out, exist_ok=True)
@@ -169,8 +181,11 @@ def main():
                 hp, trace = tune(method, c, ["tau0", "gw"], [HYBRID_TAU0_GRID, HYBRID_GW_GRID])
             elif method == "ICTM":
                 hp, trace = tune(method, c, ["lam", "lr"], [ICTM_LAM_GRID, ICTM_LR_GRID], ICTM_VAL_MEMBERS)
+            elif method == "D-Unet+ICTM":
+                hp, trace = tune(method, c, ["tau0", "lam", "lr"], [HYBRID_TAU0_GRID, HYBRID_ICTM_LAM_GRID, ICTM_LR_GRID],
+                                 ICTM_VAL_MEMBERS)
             t0 = time.time()
-            n = ICTM_TEST_MEMBERS if method == "ICTM" else 1 if method == "D-Unet" or method in SINGLE_PASS else a.n_members
+            n = ICTM_TEST_MEMBERS if method in ("ICTM", "D-Unet+ICTM") else 1 if method == "D-Unet" or method in SINGLE_PASS else a.n_members
             res = run(method, models, test[c], device, stats, n, a.batch_size, **hp)
             row = score(res, *clim[c])
             row.update(hyperparameters=hp, tuning=trace, obs_interval=a.obs_interval, seconds=time.time() - t0)
