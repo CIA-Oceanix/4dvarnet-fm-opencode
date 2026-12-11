@@ -8,6 +8,11 @@ Code: `models/`, `train.py`, `eval_neural_l63.py`
 
 Notebook visualization: `./notebooks/l63_method_comparison.ipynb`
 
+## TO INVESTIGATE
+
+- CRPS Results for ICTM and SDA2 looks suspicious, need to check its variance
+- Need to check the train/test data inputs. Need to have the reesults for S0->S1 , S1->S0 (trained on -> Evaluated on) 
+
 ## Data
 
 #### Window
