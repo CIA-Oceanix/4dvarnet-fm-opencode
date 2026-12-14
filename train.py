@@ -902,6 +902,22 @@ def main(cfg: DictConfig):
                 datasets = cached
                 logger.info(f"  train: {len(cached['train'])} windows, val: {len(cached['val'])} windows")
                 test_keys = ["test_s0", "test_s1"]
+            elif dc.get("train_case", None) is not None:
+                from data.lorenz63 import make_cross_trainval
+                from eval_da_l63 import make_dataset as make_eval_dataset
+                datasets = make_cross_trainval(
+                    base_cfg, dc.train_case,
+                    num_train_windows=dc.get("num_train_windows", 1000),
+                    num_val_windows=dc.get("num_val_windows", 100),
+                    param_noise=dc.get("test_param_noise", 0.2),
+                    train_extra_steps=dc.get("train_shift_max", 0),
+                    gen_procs=dc.get("gen_procs", 1),
+                )
+                n_test = dc.get("num_test_windows", 200)
+                datasets["test_s0"] = make_eval_dataset("s0", 123, n_test, dc.obs_interval)
+                datasets["test_s1t"] = make_eval_dataset("s1t", 131, n_test, dc.obs_interval)
+                test_keys = ["test_s0", "test_s1t"]
+                logger.info(f"cross-case experiment: trained on {dc.train_case}")
             else:
                 bias_max = dc.get("bias_max", 0.2)
                 datasets = make_s0_s1_trainval(

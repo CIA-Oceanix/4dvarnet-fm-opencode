@@ -1,0 +1,10 @@
+# @package _global_
+# Cross-case L63 experiment: vanillacfm trained on s1t windows (s0 perfect model, s1t biased true system); evaluated on both by eval_cross_l63.py.
+defaults:
+  - /l63_models/vanillacfm
+  - _self_
+experiment_id: L63X_vanillacfm_s1t
+data:
+  train_shift_max: 300
+  gen_procs: 16
+  train_case: s1t

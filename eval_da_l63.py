@@ -18,7 +18,7 @@ EVAL_CACHE_DIR = os.path.join(BASE, "dataset_cache")
 DT = 0.01
 DEFAULT_OBS_INTERVAL = 10
 WINDOW_STEPS = 300
-CASES = {"s0": 1.6, "s1": 1.0}
+CASES = {"s0": 1.6, "s1": 1.0, "s1t": 1.0}
 ENS_METHODS = ("ETKF", "EnKF", "ETKS")
 VAR_METHODS = ("Strong-4DVar", "Weak-4DVar")
 INFLATION_GRID = [1.0, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0]
@@ -33,7 +33,8 @@ def make_dataset(case, seed, num_windows, obs_interval=DEFAULT_OBS_INTERVAL):
     def build(cached_windows=None):
         if case == "s0":
             return RandomParamLorenz63Dataset(cfg, param_noise=0.2, cached_windows=cached_windows)
-        return RandomBiasLorenz63Dataset(cfg, param_noise=0.2, bias_mode="fixed", cached_windows=cached_windows)
+        mode = "truth_biased" if case == "s1t" else "fixed"
+        return RandomBiasLorenz63Dataset(cfg, param_noise=0.2, bias_mode=mode, cached_windows=cached_windows)
 
     cache_file = os.path.join(EVAL_CACHE_DIR, f"eval_l63_{case}_seed{seed}_n{num_windows}_obs{obs_interval}.pt")
     if os.path.exists(cache_file):

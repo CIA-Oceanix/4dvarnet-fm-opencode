@@ -413,3 +413,61 @@ def make_s0_s1_trainval(cfg: Lorenz63Config, *,
         "test_s0": test_s0,
         "test_s1": test_s1,
     }
+
+
+CROSS_CASES = ("s0", "s1t")
+CROSS_PARAM_BIAS = 0.15
+CROSS_FORCING_BIAS = 0.1
+
+
+def make_cross_trainval(cfg: Lorenz63Config, case: str, *,
+                        num_train_windows: int = 1000,
+                        num_val_windows: int = 100,
+                        param_noise: float = 0.2,
+                        train_extra_steps: int = 0,
+                        gen_procs: int = 1) -> Dict[str, "Lorenz63Dataset"]:
+    """Train/val windows of one case. s0: perfect model. s1t: the true system has biased parameters
+    (sigma, rho x (1-b), beta x (1+b), b = 0.15) while the given parameters/forcing stay nominal/corrupted."""
+    import hashlib
+    import os
+    from data.random_bias_dataset import RandomBiasLorenz63Dataset
+    from data.random_param_dataset import RandomParamLorenz63Dataset
+    assert case in CROSS_CASES, case
+    base = cfg.__dict__.copy()
+    pb, fb = (0.0, 0.0) if case == "s0" else (CROSS_PARAM_BIAS, CROSS_FORCING_BIAS)
+    train_cfg = Lorenz63Config(**{**base, "case": 1, "seed": 42, "num_windows": num_train_windows,
+                                  "param_bias": pb, "forcing_state_bias": fb,
+                                  "T_max": round(cfg.T_max + train_extra_steps * cfg.dt, 10)})
+    val_cfg = Lorenz63Config(**{**base, "case": 1, "seed": 99, "num_windows": num_val_windows,
+                                "param_bias": pb, "forcing_state_bias": fb})
+    if case == "s0":
+        cls, kw = RandomParamLorenz63Dataset, dict(param_noise=param_noise)
+    else:
+        cls, kw = RandomBiasLorenz63Dataset, dict(param_noise=param_noise, bias_mode="truth_biased")
+
+    base_key = _make_s0_s1_cache_key(
+        cfg, num_train_windows=num_train_windows, num_val_windows=num_val_windows, num_test_windows=0,
+        param_noise=param_noise, bias_range=(pb, fb), train_extra_steps=train_extra_steps)
+    key = hashlib.sha256(f"cross:{case}:{base_key}".encode()).hexdigest()
+    cache_dir = os.path.join(os.path.dirname(__file__), "..", "dataset_cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    cache_path = os.path.join(cache_dir, f"{key}.pt")
+    if os.path.exists(cache_path):
+        print(f"  Loading cached {case} train/val windows ({key[:12]}...)")
+        cached = torch.load(cache_path, weights_only=False)
+        return {"train": cls(train_cfg, cached_windows=cached["train_windows"], **kw),
+                "val": cls(val_cfg, cached_windows=cached["val_windows"], **kw)}
+    train = _build_dataset(cls, train_cfg, gen_procs, **kw)
+    val = _build_dataset(cls, val_cfg, gen_procs, **kw)
+
+    def _strip_obs(w):
+        w.pop("obs", None)
+        w.pop("obs_mask", None)
+        return w
+
+    tmp_path = f"{cache_path}.{os.getpid()}.tmp"
+    torch.save({"train_windows": [_strip_obs(w) for w in train.windows],
+                "val_windows": [_strip_obs(w) for w in val.windows]}, tmp_path)
+    os.replace(tmp_path, cache_path)
+    print(f"  Cached {case} train/val windows ({key[:12]}...)")
+    return {"train": train, "val": val}

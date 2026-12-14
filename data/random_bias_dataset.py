@@ -52,6 +52,14 @@ class RandomBiasDataset:
                     truth_sigma, truth_rho, truth_beta = sigma0, rho0, beta0
                     truth_c1 = 1.0
                     da_c1 = 1.0 * (1.0 - p_bias)
+                elif bias_mode == 'truth_biased':
+                    p_bias = cfg.param_bias
+                    f_bias = cfg.forcing_state_bias
+                    truth_sigma = sigma0 * (1.0 - p_bias)
+                    truth_rho = rho0 * (1.0 - p_bias)
+                    truth_beta = beta0 * (1.0 + p_bias)
+                    truth_c1 = 1.0
+                    da_c1 = 1.0 * (1.0 - p_bias)
                 else:
                     p_bias = torch.empty(1, device=self.device).uniform_(bias_range[0], bias_range[1], generator=rng).item()
                     f_bias = torch.empty(1, device=self.device).uniform_(bias_range[0], bias_range[1], generator=rng).item()
@@ -81,7 +89,7 @@ class RandomBiasDataset:
                     f"{max_window_retries} retries (cfg.seed={cfg.seed})"
                 )
 
-            if cfg.use_corrupted_forcing or (bias_mode == 'fixed' and abs(f_bias) > 0):
+            if cfg.use_corrupted_forcing or (bias_mode in ('fixed', 'truth_biased') and abs(f_bias) > 0):
                 W_L_star = generate_corrupted_forcing(
                     W_L_true, true_fluid[:, 0], cfg.num_steps, cfg.dt,
                     cfg.tau_eta, cfg.sigma_eta, traj_seed,
@@ -95,9 +103,12 @@ class RandomBiasDataset:
                 self.device,
             )
 
-            da_sigma = sigma0 * (1.0 - p_bias)
-            da_rho = rho0 * (1.0 - p_bias)
-            da_beta = beta0 * (1.0 + p_bias)
+            if bias_mode == 'truth_biased':
+                da_sigma, da_rho, da_beta = sigma0, rho0, beta0
+            else:
+                da_sigma = sigma0 * (1.0 - p_bias)
+                da_rho = rho0 * (1.0 - p_bias)
+                da_beta = beta0 * (1.0 + p_bias)
 
             self.windows.append({
                 "true_state": true_fluid,

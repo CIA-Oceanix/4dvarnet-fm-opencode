@@ -1,0 +1,10 @@
+# @package _global_
+# Cross-case L63 experiment: fdv2 trained on s0 windows (s0 perfect model, s1t biased true system); evaluated on both by eval_cross_l63.py.
+defaults:
+  - /l63_models/fdv2
+  - _self_
+experiment_id: L63X_fdv2_s0
+data:
+  train_shift_max: 300
+  gen_procs: 16
+  train_case: s0

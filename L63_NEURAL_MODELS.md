@@ -21,6 +21,7 @@ Notebook visualization: `./notebooks/l63_method_comparison.ipynb`
 #### S0 / S1
 - S0 is the perfect-model case. S1 uses biased parameters (`bias_max = 0.2`)
 - Training data is S0 and S1 windows in the same file
+- The cross-case experiment below trains separately on S0 and on S1 (biased true system)
 
 #### Shift300 training (default)
 - Every default config trains with this augmentation (`data.train_shift_max: 300`, set in `config/l63_models/base.yaml`)
@@ -227,34 +228,82 @@ for k in range(10):
 
 Notebook visualization: `./notebooks/l63_method_comparison.ipynb`
 
-| Method | S0 RMSE | S0 EV | S0 CRPSS | S1 RMSE | S1 EV | S1 CRPSS |
-|---|---|---|---|---|---|---|
-| **A: DA baselines** | | | | | | |
-| Strong-4DVar | 2.038 | 0.946 | – | 4.398 | 0.732 | – |
-| Weak-4DVar | 2.041 | 0.946 | – | 4.398 | 0.732 | – |
-| ETKF | 3.072 | 0.878 | 0.747 | 4.521 | 0.720 | 0.494 |
-| EnKF | 2.922 | 0.889 | 0.759 | 4.511 | 0.721 | 0.516 |
-| ETKS | 2.941 | 0.886 | 0.797 | 3.585 | 0.820 | 0.573 |
-| **B: generative / diffusion** | | | | | | |
-| D-Unet | 1.345 | 0.976 | – | 1.352 | 0.976 | – |
-| CFM | 1.246 | 0.979 | **0.894** | 1.263 | 0.979 | **0.898** |
-| SDA2 | 4.244 | 0.766 | 0.608 | 4.247 | 0.765 | 0.611 |
-| ICTM | 3.662 | 0.823 | 0.674 | 3.806 | 0.809 | 0.667 |
-| D-Unet+SDA2 | 1.376 | 0.975 | <u>0.863</u> | 1.416 | 0.974 | <u>0.865</u> |
-| D-Unet+ICTM | 1.641 | 0.963 | 0.812 | 1.689 | 0.961 | 0.813 |
-| **C: unrolled / learned solver** | | | | | | |
-| MM-Net | 1.484 | 0.971 | – | 1.533 | 0.969 | – |
-| MM-Net-Phys | 1.343 | 0.976 | – | 1.284 | 0.978 | – |
-| MM-Net-PhysGrad | 1.399 | 0.974 | – | 1.439 | 0.973 | – |
-| Unrolling | 1.184 | <u>0.981</u> | – | 1.187 | 0.981 | – |
-| Unrolling-Phys | <u>1.160</u> | **0.982** | – | 1.126 | <u>0.983</u> | – |
-| Unrolling-PhysGrad | **1.151** | **0.982** | – | 1.107 | **0.984** | – |
-| FDV1 | 1.163 | **0.982** | – | <u>1.084</u> | **0.984** | – |
-| FDV2 | 1.181 | <u>0.981</u> | – | 1.122 | <u>0.983</u> | – |
-| FDV2-Phys | <u>1.160</u> | **0.982** | – | 1.113 | **0.984** | – |
-| FDV2-PhysGrad | 1.171 | **0.982** | – | **1.083** | **0.984** | – |
 
-Bold is the best value and underline the second best in each column (ties share the mark). CRPSS exists only for ensemble methods. Test set: 200 windows per case, 6 observations per window. SDA2 and ICTM (and the D-Unet hybrids) use the unconditional prior: no forcing and no parameters, so S1 does not corrupt their inputs.
+#### Cases
+- **Neural models:** 13 models trained once per case (26 runs, 1200 epochs, seed 42, `config/experiment/L63X_<model>_<s0|S1>.yaml`). SDA2 and D-Unet serve ICTM and the hybrids. Each checkpoint is scored on both test sets
+- **Tuned hyperparameters:** guidance weight, τ₀, λ and lr of SDA2, ICTM and the hybrids are tuned on the validation windows of the train case, then applied to both test sets
+- **DA baselines:** no training, just evaluation. Thats why results velues repeat between collumns
+- Results: `experiments/l63_cross/eval/` (DA), `experiments/l63_cross/eval_train_<s0|S1>/` (neural), `experiments/l63_cross/cross_table_final.json`
+
+#### RMSE
+| Method | train S0 → test S0 | train S0 → test S1 | train S1 → test S0 | train S1 → test S1 |
+|---|---|---|---|---|
+| **A: DA baselines** | | | | |
+| Strong-4DVar | 2.038 | 8.762 | 2.038 | 8.763 |
+| Weak-4DVar | 2.038 | 8.762 | 2.225 | 9.114 |
+| ETKF | 2.775 | 9.079 | 2.705 | 8.676 |
+| EnKF | 2.506 | 8.660 | 2.627 | 8.701 |
+| ETKS | 2.125 | 9.833 | 2.014 | 11.716 |
+| **B: generative / diffusion** | | | | |
+| D-Unet | 1.153 | 6.703 | 1.486 | 1.487 |
+| CFM | 1.121 | 6.554 | 1.495 | 1.753 |
+| SDA2 | 2.446 | 6.647 | 4.189 | 6.737 |
+| ICTM | 3.050 | 6.654 | 3.900 | 6.287 |
+| D-Unet+SDA2 | 1.164 | 6.734 | 1.501 | 1.541 |
+| D-Unet+ICTM | 1.260 | 6.435 | 1.576 | 1.791 |
+| **C: unrolled / learned solver** | | | | |
+| MM-Net | 1.239 | 6.862 | 1.846 | 1.651 |
+| MM-Net-Phys | 1.127 | 6.904 | 1.679 | 1.633 |
+| MM-Net-PhysGrad | 1.163 | 6.549 | 1.715 | 1.880 |
+| Unrolling | 1.132 | **6.421** | <u>1.392</u> | 1.516 |
+| Unrolling-Phys | **1.100** | 6.566 | 1.516 | 1.391 |
+| Unrolling-PhysGrad | 1.146 | 6.619 | 1.454 | 1.658 |
+| FDV1 | <u>1.114</u> | <u>6.432</u> | 1.393 | 1.498 |
+| FDV2 | 1.135 | 6.582 | 1.395 | 1.489 |
+| FDV2-Phys | 1.115 | 6.554 | 1.560 | **1.357** |
+| FDV2-PhysGrad | 1.150 | 6.542 | **1.320** | <u>1.385</u> |
+
+#### EV
+| Method | train S0 → test S0 | train S0 → test S1 | train S1 → test S0 | train S1 → test S1 |
+|---|---|---|---|---|
+| Strong-4DVar | 0.946 | 0.376 | 0.946 | 0.376 |
+| Weak-4DVar | 0.946 | 0.376 | 0.936 | 0.323 |
+| ETKF | 0.900 | 0.330 | 0.905 | 0.388 |
+| EnKF | 0.918 | 0.390 | 0.910 | 0.384 |
+| ETKS | 0.939 | 0.211 | 0.945 | -0.122 |
+| D-Unet | 0.982 | 0.634 | 0.970 | 0.982 |
+| CFM | 0.983 | 0.650 | 0.970 | 0.975 |
+| SDA2 | 0.923 | 0.641 | 0.773 | 0.630 |
+| ICTM | 0.880 | 0.640 | 0.804 | 0.679 |
+| D-Unet+SDA2 | 0.982 | 0.631 | 0.970 | 0.981 |
+| D-Unet+ICTM | 0.979 | 0.662 | 0.966 | 0.974 |
+| MM-Net | 0.980 | 0.618 | 0.953 | 0.978 |
+| MM-Net-Phys | 0.983 | 0.612 | 0.962 | 0.978 |
+| MM-Net-PhysGrad | 0.982 | 0.651 | 0.961 | 0.971 |
+| Unrolling | 0.983 | 0.664 | 0.974 | 0.981 |
+| Unrolling-Phys | 0.984 | 0.649 | 0.969 | 0.984 |
+| Unrolling-PhysGrad | 0.983 | 0.643 | 0.972 | 0.978 |
+| FDV1 | 0.984 | 0.663 | 0.974 | 0.982 |
+| FDV2 | 0.983 | 0.647 | 0.974 | 0.982 |
+| FDV2-Phys | 0.983 | 0.650 | 0.968 | 0.985 |
+| FDV2-PhysGrad | 0.982 | 0.651 | 0.977 | 0.984 |
+
+#### CRPSS (ensemble methods only)
+| Method | train S0 → test S0 | train S0 → test S1 | train S1 → test S0 | train S1 → test S1 |
+|---|---|---|---|---|
+| ETKF | 0.773 | 0.224 | 0.775 | 0.322 |
+| EnKF | 0.794 | 0.324 | 0.773 | 0.342 |
+| ETKS | 0.843 | 0.246 | 0.844 | 0.305 |
+| CFM | 0.906 | 0.704 | 0.865 | 0.903 |
+| SDA2 | 0.805 | 0.677 | 0.630 | 0.595 |
+| ICTM | 0.794 | 0.670 | 0.681 | 0.661 |
+| D-Unet+SDA2 | 0.892 | 0.679 | 0.849 | 0.890 |
+| D-Unet+ICTM | 0.867 | 0.685 | 0.823 | 0.853 |
+
+Bold is the best RMSE and underline the second best in each column
+
+Seed 42 only, 200 test windows, 6 observations per window
+
 
 
 ## Running te code
@@ -288,3 +337,12 @@ python train.py --config-name l63_models/<name>
 python eval_neural_l63.py --ckpt-root experiments --methods <name> --obs-interval 50
 ```
 - Scores the 200 test windows of S0 and S1 and writes `table2_l63_neural_obs50.json`
+
+#### Cross-case experiment
+```
+python train.py --config-name experiment/L63X_<model>_<s0|S1>
+python eval_cross_l63.py --family neural --train-cases s0 S1
+python eval_cross_l63.py --family da
+python eval_cross_l63.py --family da4dvar
+```
+- `scripts/plan_l63_cross.py` splits the 26 runs over the GPUs; `scripts/launch_l63_cross.sh` 
