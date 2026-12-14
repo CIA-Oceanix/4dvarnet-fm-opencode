@@ -30,7 +30,7 @@ CKPT_KEYS = ("directunet", "vanillacfm", "sda2", "mmnet", "mmnet_phys", "mmnet_p
              "unrolling_physgrad", "fdv1", "fdv2", "fdv2phys", "fdv2physgrad")
 NEURAL_METHODS = ("D-Unet", "CFM", "SDA2", "ICTM", "D-Unet+SDA2", "D-Unet+ICTM", "MM-Net", "MM-Net-Phys", "MM-Net-PhysGrad",
                   "Unrolling", "Unrolling-Phys", "Unrolling-PhysGrad", "FDV1", "FDV2", "FDV2-Phys", "FDV2-PhysGrad")
-DA_METHODS = ("Strong-4DVar", "Weak-4DVar", "ETKF", "EnKF", "ETKS")
+DA_METHODS = ("ETKF", "EnKF", "ETKS")  # Strong/Weak 4D-Var: --family da4dvar (tuned sub-window)
 
 
 def ckpt_paths(train_case):
@@ -55,9 +55,6 @@ def eval_da(args, device):
                 hps[name] = {"inflation": v, "val_rmse": trace}
             elif name == "ETKS":
                 hps[name] = {"inflation": hps["ETKF"]["inflation"], "note": "inflation of the ETKF filter pass"}
-            elif name == "Weak-4DVar":
-                v, trace = da.tune(name, tr, device, args.batch_size, val, da.Q_GRID, "q_var")
-                hps[name] = {"q_var": v, "val_rmse": trace}
             else:
                 hps[name] = {}
         for te in args.test_cases:
